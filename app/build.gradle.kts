@@ -12,8 +12,8 @@ android {
         applicationId = "com.vyapaar.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2-home-voice-market"
+        versionCode = 4
+        versionName = "1.3-splash-ledger"
         // Non-secret config only. The backend holds every API key.
         // Phone on same Wi-Fi as the PC -> PC LAN IP. Emulator -> http://10.0.2.2:8000/
         buildConfigField("String", "DEFAULT_API_BASE_URL", "\"http://172.1.51.193:8000/\"")

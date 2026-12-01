@@ -39,6 +39,7 @@ import com.vyapaar.ai.LocalContainer
 import com.vyapaar.ai.R0
 import com.vyapaar.ai.data.AppContainer
 import com.vyapaar.ai.data.model.ChatRequest
+import com.vyapaar.ai.data.model.LedgerStatementRequest
 import com.vyapaar.ai.data.model.TraceItem
 import com.vyapaar.ai.goTab
 import com.vyapaar.ai.ui.components.*
@@ -59,6 +60,29 @@ class AdvisorViewModel(private val c: AppContainer, app: Application) : ViewMode
     var voiceStarting by mutableStateOf(false)
         private set
     private var voiceJob: Job? = null
+    var ledgerNotice by mutableStateOf<String?>(null)
+        private set
+
+    init {
+        voice.onUserStatement = { statement ->
+            viewModelScope.launch {
+                c.repo.call { ledgerStatement(LedgerStatementRequest(statement.text, sourceId = statement.sourceId)) }
+                    .onSuccess { result ->
+                        if (result.created && result.entry != null) {
+                            val e = result.entry
+                            ledgerNotice = "New Ledger entry: ${e.party} · ${inr(e.amount, if (e.amount % 1.0 == 0.0) 0 else 2)} · Needs review"
+                            voice.updateContext("Backend confirmed a new user-stated Ledger entry for ${e.party}, INR ${e.amount}, status PENDING_REVIEW. It is visible on the Ledger Agent page. Recorded balances have not changed; do not describe this as a verified debt.")
+                        }
+                    }
+                    .onFailure {
+                        if (Regex("(?i)owe|mujhe|lene|लेने|मुझे").containsMatchIn(statement.text)) {
+                            ledgerNotice = "Ledger note could not be saved. Open Ledger and add the statement again. ${it.message ?: "Check backend connection."}"
+                            voice.updateContext("The backend could not save the user's Ledger note. Do not claim it was recorded; ask the owner to retry from Ledger.")
+                        }
+                    }
+            }
+        }
+    }
 
     fun send(text: String = input) {
         val t = text.trim(); if (t.isBlank() || thinking) return
@@ -129,7 +153,7 @@ fun AdvisorScreen(nav: NavHostController) {
             }
         }
         Sheet {
-            if (!voiceMode) ChatPane(vm, nav) else VoicePane(if (vm.voiceStarting) ElevenLabsVoice.Status.CONNECTING else vStatus, vLines, vErr ?: vm.voiceError, ::toggleVoice, vm.voice)
+            if (!voiceMode) ChatPane(vm, nav) else VoicePane(if (vm.voiceStarting) ElevenLabsVoice.Status.CONNECTING else vStatus, vLines, vErr ?: vm.voiceError, ::toggleVoice, vm.voice, vm.ledgerNotice)
         }
     }
 }
@@ -185,7 +209,7 @@ private fun Bubble(m: ChatMsg, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun VoicePane(status: ElevenLabsVoice.Status, lines: List<ElevenLabsVoice.Line>, err: String?, onToggle: () -> Unit, voice: ElevenLabsVoice) {
+private fun VoicePane(status: ElevenLabsVoice.Status, lines: List<ElevenLabsVoice.Line>, err: String?, onToggle: () -> Unit, voice: ElevenLabsVoice, ledgerNotice: String?) {
     var muted by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(16.dp).padding(bottom = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(16.dp))
@@ -209,6 +233,7 @@ private fun VoicePane(status: ElevenLabsVoice.Status, lines: List<ElevenLabsVoic
             OutlinePill(if (muted) "Unmute mic" else "Mute mic", selected = muted) { muted = !muted; voice.muted = muted }
         }
         err?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium.copy(color = V.NegText)) }
+        ledgerNotice?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = V.Primary) }
         Spacer(Modifier.height(12.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(lines) { l -> Bubble(ChatMsg(l.fromUser, l.text, if (l.fromUser) null else "advisor")) {} }

@@ -23,13 +23,13 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .collection_data import CollectionStore, money, normalize_phone
 from .collection_tools import CollectionTools
@@ -38,12 +38,14 @@ from . import collection_connectivity as COLLECTION_CONNECTIVITY
 from .transcripts import call_view
 from .anakin_prices import run_research as run_anakin_research
 from .market_refresh import MarketRefresh
+from .ledger_entries import LedgerEntries
 
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
 ALIGNED = ROOT / "datasets" / "aligned"
 STATE = BACKEND / "state"
 STATE.mkdir(exist_ok=True)
+LEDGER_ENTRIES = LedgerEntries(STATE / "ledger_entries.json")
 
 
 # --------------------------------------------------------------------------- config
@@ -666,13 +668,34 @@ def ledger(limit: int = 100):
     pending = [x for x in entries if x["status"] == "Pending"]
     tot_in = sum(x["credit"] for x in entries)
     tot_out = sum(x["debit"] for x in entries)
+    ledger_calls = [call_view(refresh_call(c)) for c in calls_list() if c.get("purpose") == "LEDGER"]
+    drafts = [e for e in LEDGER_ENTRIES.list_entries() if e.get("status") == "PENDING_REVIEW"]
     return {"meta": DATA.meta(),
             "summary": {"sales_invoiced": round(tot_in, 2), "purchases": round(sum(float(p["TotalAmountSpent"]) for p in DATA.t["purchase_orders"]), 2),
                         "expenses": round(sum(float(e["AmountSpent"]) for e in DATA.t["expenses"]), 2),
                         "net": round(tot_in - tot_out, 2), "pending_entries": len(pending),
                         "last_update_date": entries[0]["date"] if entries else None},
             "pending": pending[:limit], "entries": entries[:limit],
-            "calls": [c for c in calls_list() if c.get("purpose") == "LEDGER"]}
+            "calls": ledger_calls, "new_entries": drafts[:limit], "new_entry_count": len(drafts)}
+
+
+class LedgerStatementIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    source: Literal["BOSS_VOICE", "MANUAL_STATEMENT"] = "BOSS_VOICE"
+    source_id: Optional[str] = Field(default=None, max_length=160)
+
+
+@app.post("/api/ledger/voice-entry")
+def ledger_voice_entry(body: LedgerStatementIn):
+    return LEDGER_ENTRIES.capture_statement(body.text, body.source, body.source_id)
+
+
+@app.post("/api/ledger/entries/{entry_id}/dismiss")
+def ledger_dismiss(entry_id: str):
+    try:
+        return LEDGER_ENTRIES.dismiss(entry_id)
+    except ValueError:
+        raise HTTPException(404, "Ledger entry not found")
 
 
 # ---- approvals ---------------------------------------------------------------------
@@ -868,7 +891,10 @@ def refresh_call(call):
         save_call(call)
         return call
     # Records without provider were created before migration and remain Bolna.
-    if not call.get("execution_id") or call["status"] in ("COMPLETED", "NO_ANSWER", "BUSY", "FAILED"):
+    must_verify_ledger = bool(call.get("ledger_transcript_needs_verification"))
+    if not call.get("execution_id") or (not must_verify_ledger and call["status"] in ("COMPLETED", "NO_ANSWER", "BUSY", "FAILED")):
+        if not must_verify_ledger:
+            capture_ledger_call(call)
         return call
     try:
         r = httpx.get(f"https://api.bolna.ai/executions/{call['execution_id']}",
@@ -881,10 +907,23 @@ def refresh_call(call):
                         extracted_data=ex.get("extracted_data") or call.get("extracted_data"),
                         recording_url=(ex.get("telephony_data") or {}).get("recording_url") or call.get("recording_url"),
                         duration=ex.get("conversation_duration"), updated_at=datetime.now().isoformat(timespec="seconds"))
+            if ex.get("transcript"):
+                call.pop("ledger_transcript_needs_verification", None)
             save_call(call)
     except httpx.HTTPError:
         pass
+    if not call.get("ledger_transcript_needs_verification"):
+        capture_ledger_call(call)
     return call
+
+
+def capture_ledger_call(call):
+    try:
+        LEDGER_ENTRIES.ingest_call(call)
+        call.pop("ledger_entry_error", None)
+    except (RuntimeError, OSError):
+        # A draft-storage failure must not break the existing call workflow.
+        call["ledger_entry_error"] = "Ledger notes could not be saved; open Ledger to retry."
 
 
 @app.get("/api/calls")
@@ -911,6 +950,10 @@ async def bolna_webhook(req: Request):
             c.update(raw_status=raw, status=STATUS_MAP.get(raw, c["status"]),
                      transcript=ev.get("transcript") or c.get("transcript"),
                      extracted_data=ev.get("extracted_data") or c.get("extracted_data"))
+            if c.get("purpose") == "LEDGER":
+                # This legacy webhook has no provider authentication. Only a
+                # subsequent credentialed Bolna GET may supply Ledger drafts.
+                c["ledger_transcript_needs_verification"] = True
             save_call(c)
     return {"ok": True}
 
@@ -951,6 +994,7 @@ def advisor_context():
 class ChatIn(BaseModel):
     message: str
     owner_name: Optional[str] = None
+    message_id: Optional[str] = Field(default=None, max_length=160)
 
 
 def _pct(msg):
@@ -980,6 +1024,18 @@ def advisor_chat(body: ChatIn):
     msg = body.message.strip()
     ml = msg.lower()
     trace = []
+    note = LEDGER_ENTRIES.capture_statement(msg, "BOSS_CHAT", body.message_id)
+    if note.get("entry"):
+        entry = note["entry"]
+        amount_display = inr(int(entry["amount"]))
+        paise = f"{entry['amount']:.2f}".rsplit(".", 1)[-1]
+        if paise != "00":
+            amount_display += "." + paise
+        text = (f"{'Saved a new' if note['created'] else 'Already saved this'} Ledger entry: "
+                f"{entry['party']} owes you {amount_display}. It is marked Needs review on the Ledger Agent page; "
+                "your recorded book balances and original dataset have not been changed.")
+        return {"agent": "ledger", "text": text, "data": note,
+                "trace": [{"agent": "Ledger Agent", "detail": "User-stated entry · Needs review"}]}
     pct = _pct(ml)
     if pct is not None and re.search(r"price|daam|rate|increase|decrease|what if|simulate|badha|kam", ml):
         cat = next((c["CategoryID"] for c in DATA.t["categories"] if c["CategoryName"].lower() in ml), None)

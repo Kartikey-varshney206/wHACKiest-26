@@ -127,7 +127,16 @@ data class LedgerSummary(
     val net: Double, @SerializedName("pending_entries") val pendingEntries: Int,
     @SerializedName("last_update_date") val lastUpdateDate: String?,
 )
-data class Ledger(val meta: Meta, val summary: LedgerSummary, val pending: List<LedgerEntry>, val entries: List<LedgerEntry>, val calls: List<CallRecord>)
+data class Ledger(val meta: Meta, val summary: LedgerSummary, val pending: List<LedgerEntry>, val entries: List<LedgerEntry>, val calls: List<CallRecord>,
+    @SerializedName("new_entries") val newEntries: List<LedgerVoiceEntry>? = null,
+    @SerializedName("new_entry_count") val newEntryCount: Int? = null)
+
+data class LedgerVoiceEntry(val id: String, val party: String, val amount: Double, val currency: String,
+    val statement: String, val status: String, val source: String,
+    @SerializedName("source_id") val sourceId: String?, @SerializedName("created_at") val createdAt: String)
+data class LedgerStatementRequest(val text: String, val source: String = "BOSS_VOICE",
+    @SerializedName("source_id") val sourceId: String)
+data class LedgerStatementResponse(val created: Boolean, val entry: LedgerVoiceEntry?, val reason: String?)
 
 data class Approval(
     @SerializedName("ActionID") val actionId: String, @SerializedName("AgentType") val agentType: String,
@@ -166,6 +175,7 @@ data class TranscriptTurn(val role: String?, val text: String, val speaker: Stri
 
 data class AdvisorSession(@SerializedName("agent_id") val agentId: String, @SerializedName("ws_url") val wsUrl: String, val mode: String)
 data class AdvisorContext(val text: String)
-data class ChatRequest(val message: String, @SerializedName("owner_name") val ownerName: String?)
+data class ChatRequest(val message: String, @SerializedName("owner_name") val ownerName: String?,
+    @SerializedName("message_id") val messageId: String = java.util.UUID.randomUUID().toString())
 data class TraceItem(val agent: String, val detail: String)
 data class ChatResponse(val agent: String, val text: String, val trace: List<TraceItem> = emptyList())

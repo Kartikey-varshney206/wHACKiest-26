@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.vyapaar.ai.LocalContainer
@@ -328,15 +329,78 @@ fun CollectionDetailScreen(nav: NavHostController, id: String) {
 // ===================== Ledger (Priya) =====================
 @Composable
 fun LedgerScreen(nav: NavHostController) {
-    val vm = rememberLoader("ledger") { call { ledger() } }
-    val st by vm.state.collectAsState()
+    val c = LocalContainer.current
+    val vm: LedgerViewModel = viewModel { LedgerViewModel(c) }
+    val st = vm.state
     val sheet = rememberCallSheet(nav)
     var tab by remember { mutableStateOf(0) }
+    var addStatement by remember { mutableStateOf(false) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (isActive) { delay(4000); vm.load(silent = true) }
+        }
+    }
+    if (addStatement) AlertDialog(onDismissRequest = { if (!vm.saving) addStatement = false },
+        title = { Text("Add a Ledger statement") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Record a clear name and amount owed to you. The entry will be marked Needs review.")
+                OutlinedTextField(vm.statement, { vm.statement = it.take(2000) }, label = { Text("Name owes me amount rupees") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                vm.entryError?.let { Text(it, color = V.NegText, style = MaterialTheme.typography.bodySmall) }
+            }
+        }, confirmButton = { TextButton(onClick = { vm.recordStatement { addStatement = false } }, enabled = !vm.saving && vm.statement.isNotBlank()) { Text(if (vm.saving) "Saving…" else "Save entry") } },
+        dismissButton = { TextButton(onClick = { addStatement = false }, enabled = !vm.saving) { Text("Cancel") } })
     Column(Modifier.fillMaxSize()) {
         SubHeader("Ledger Agent", "Priya · calls you to update the books") { nav.popBackStack() }
         Sheet {
             StateHost(st, { vm.load() }) { l ->
                 LazyColumn(contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        VCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconBadge(Icons.Filled.PostAdd, V.Primary, V.LimeSoft)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("New entries", style = MaterialTheme.typography.titleLarge)
+                                    Text("From your voice and statements", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Tag((l.newEntryCount ?: l.newEntries.orEmpty().size).toString())
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text("Say a person's name and the amount they owe you through the Home mic, Boss voice or Priya's call. New notes appear here, separate from recorded book balances.", style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinePill("Add statement", trailing = Icons.Filled.Add) { addStatement = true }
+                                OutlinePill("Refresh", trailing = Icons.Filled.Refresh) { vm.load(silent = true) }
+                            }
+                            if (l.newEntries == null) { Spacer(Modifier.height(6.dp)); Text("Restart the updated backend to enable voice entries.", color = V.NegText, style = MaterialTheme.typography.bodySmall) }
+                            else if (l.newEntries.isEmpty()) { Spacer(Modifier.height(6.dp)); Text("No new voice entries yet.", style = MaterialTheme.typography.bodySmall) }
+                            vm.refreshError?.let { Spacer(Modifier.height(6.dp)); Text(it, color = V.NegText, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                    items(l.newEntries.orEmpty(), key = { "voice-${it.id}" }) { e ->
+                        VCard(padding = 14.dp) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(e.party, style = MaterialTheme.typography.titleMedium)
+                                    Text("Receivable · User-stated", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text(inr(e.amount, if (e.amount % 1.0 == 0.0) 0 else 2), style = MaterialTheme.typography.titleMedium, color = V.Primary)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Tag("Needs review", V.Orange, V.OrangeBg)
+                            Spacer(Modifier.height(8.dp))
+                            Text(e.statement, style = MaterialTheme.typography.bodyMedium)
+                            val source = when (e.source) { "BOSS_VOICE" -> "Boss voice"; "BOSS_CHAT" -> "Boss chat"; "BOLNA_PRIYA" -> "Priya call"; else -> "Your statement" }
+                            val time = remember(e.createdAt) { runCatching { java.time.OffsetDateTime.parse(e.createdAt).atZoneSameInstant(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a")) }.getOrDefault(e.createdAt) }
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("$source · $time", style = MaterialTheme.typography.labelSmall, color = V.Muted, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { vm.dismiss(e.id) }, enabled = vm.busyEntry == null) { Text(if (vm.busyEntry == e.id) "Dismissing…" else "Dismiss") }
+                            }
+                        }
+                    }
                     item {
                         VCard {
                             Text("Books summary", style = MaterialTheme.typography.titleLarge)

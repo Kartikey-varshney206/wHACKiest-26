@@ -2,9 +2,9 @@
 
 ## Latest native UI build — 1 December 2026
 
-`VyapaarAI-home-voice-market-debug.apk` (version code 3, `1.2-home-voice-market`) is the current build, USB-installed on the connected phone with app data preserved. It adds lighter sage/mint styling, the home Boss microphone, Anakin Market pulse for the actual full catalog, formatted transcripts, editable Profile/connection and new business branding. The long native call-sheet warning paragraph is removed; existing call validation remains.
+`VyapaarAI-splash-ledger-debug.apk` (version code 4, `1.3-splash-ledger`) is the current build, USB-installed with saved login and backend settings byte-for-byte preserved. It restores the original deep green UI while retaining the white/mint floating navbar with a slightly darker selection, adds a native animated business-logo launch splash, and displays actual user-stated receivable notes under Ledger **New entries / Needs review**. The home Boss microphone, Anakin Market pulse, formatted transcripts, editable Profile and existing call validation remain.
 
-**86 backend tests, 11 native audio/URL tests and 8 network checks passed.** The APK built successfully. Phone HTTP health, actual Anakin tomato source quotes, readable call API fields and fresh Collection gateway/preflight readiness were verified. Live voice audio was not activated by the assistant; do not navigate away while the owner is using the microphone. See `docs/ui-release-guide.md` for usage, source/credit limits, installed checksum and precise test coverage. The older APK/network evidence below describes the preceding update.
+**104 backend tests and 15 native tests passed; the APK build succeeded.** Ledger tests use temporary development fixtures only, verify source replay protection and unchanged book balances, and exclude agent/unknown-speaker text. Real voice audio was not activated by the assistant. See [v1.3 release guide](docs/splash-ledger-release-guide.md) for usage and limits; the older UI/network evidence below describes preceding updates.
 
 ## Start the backend
 
@@ -24,10 +24,10 @@ Do not start another server if port 8000 is occupied. Check `http://127.0.0.1:80
 
 ## Install and connect
 
-Install `VyapaarAI-home-voice-market-debug.apk`, or use:
+Install `VyapaarAI-splash-ledger-debug.apk`, or use:
 
 ```powershell
-adb install -r VyapaarAI-home-voice-market-debug.apk
+adb install -r VyapaarAI-splash-ledger-debug.apk
 ```
 
 Enter any name and email for the hackathon login. **Use the current address printed by the launcher for the network shared with the phone**, then set **Profile -> Backend URL -> Save & test**, or use the login connection field. The installed APK may retain an old default/saved Ethernet URL; do not assume it follows the laptop onto a new subnet. Automatic discovery was not added. The existing app stores the new URL and recreates its Retrofit client when it changes; no APK rebuild is required for this launcher-only update.
@@ -56,7 +56,7 @@ Only press Confirm & call when intentionally placing a real call to your own con
 From `backend/`:
 
 ```powershell
-python -m unittest discover -s tests -v
+python -B scripts/run_backend_tests.py
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\test_backend_network.ps1
 ```
 

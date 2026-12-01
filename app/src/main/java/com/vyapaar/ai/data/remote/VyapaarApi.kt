@@ -30,6 +30,8 @@ interface VyapaarApi {
     @GET("api/collections/{id}") suspend fun collection(@Path("id") id: String): CollectionDetail
 
     @GET("api/ledger") suspend fun ledger(): Ledger
+    @POST("api/ledger/voice-entry") suspend fun ledgerStatement(@Body body: LedgerStatementRequest): LedgerStatementResponse
+    @POST("api/ledger/entries/{id}/dismiss") suspend fun dismissLedgerEntry(@Path("id") id: String): LedgerVoiceEntry
 
     @GET("api/approvals") suspend fun approvals(): List<Approval>
     @POST("api/approvals/{id}") suspend fun decide(@Path("id") id: String, @Body body: DecisionRequest): Approval

@@ -35,11 +35,14 @@ class ElevenLabsVoice(private val context: Context) {
     private val playQueue = Channel<ByteArray>(Channel.UNLIMITED)
     @Volatile private var lastAudioAt = 0L
     @Volatile var muted = false
+    @Volatile var onUserStatement: ((LedgerTranscriptEvents.Statement) -> Unit)? = null
+    private var ledgerEvents = LedgerTranscriptEvents()
 
     @Synchronized
     fun start(wsUrl: String, contextText: String?) {
         if (ws != null) return
         val token = generation.incrementAndGet()
+        ledgerEvents = LedgerTranscriptEvents()
         _error.value = null; _lines.value = emptyList(); muted = false
         _status.value = Status.CONNECTING
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -94,7 +97,10 @@ class ElevenLabsVoice(private val context: Context) {
                 playQueue.trySend(if (outputMuLaw) AudioEncoding.decodeMuLaw(bytes) else bytes)
             }
             "agent_response" -> o.getAsJsonObject("agent_response_event")?.get("agent_response")?.asString?.let { add(Line(false, it)) }
-            "user_transcript" -> o.getAsJsonObject("user_transcription_event")?.get("user_transcript")?.asString?.takeIf { it.isNotBlank() }?.let { add(Line(true, it)) }
+            "user_transcript" -> ledgerEvents.fromEvent(o)?.let {
+                add(Line(true, it.text))
+                onUserStatement?.invoke(it)
+            }
             "interruption" -> { while (playQueue.tryReceive().isSuccess) {}; track?.pause(); track?.flush(); track?.play(); _status.value = Status.LISTENING }
             "ping" -> {
                 val id = o.getAsJsonObject("ping_event")?.get("event_id")?.asInt ?: return
@@ -146,6 +152,10 @@ class ElevenLabsVoice(private val context: Context) {
     fun sendText(text: String) {
         val o = JsonObject(); o.addProperty("type", "user_message"); o.addProperty("text", text)
         if (ws?.send(o.toString()) == true) add(Line(true, text))
+    }
+    fun updateContext(text: String) {
+        val o = JsonObject(); o.addProperty("type", "contextual_update"); o.addProperty("text", text)
+        ws?.send(o.toString())
     }
     @Synchronized
     fun stop() { generation.incrementAndGet(); ws?.close(1000, "bye"); _status.value = Status.IDLE; cleanup() }

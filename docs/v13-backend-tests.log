@@ -1,0 +1,224 @@
+﻿python : C:\Users\karti\AppData\Local\Programs\Python\Python312\Lib\site-packages\fastapi\testclient.py:1: 
+StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+At line:1 char:59
++ ... s\manaus\backend; python -B scripts\run_backend_tests.py 2>&1 | Out-F ...
++                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (C:\Users\karti\...ttpx2` instead.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_ambiguous_unpriced_variants_do_not_use_default 
+(test_anakin_attribution.AttributionTests.test_ambiguous_unpriced_variants_do_not_use_default) ... ok
+test_current_sale_price_is_preferred_to_regular_price 
+(test_anakin_attribution.AttributionTests.test_current_sale_price_is_preferred_to_regular_price) ... ok
+test_declared_pack_of_two_needs_two_kg_not_one_kg 
+(test_anakin_attribution.AttributionTests.test_declared_pack_of_two_needs_two_kg_not_one_kg) ... ok
+test_delivery_fee_is_not_product_price 
+(test_anakin_attribution.AttributionTests.test_delivery_fee_is_not_product_price) ... ok
+test_infinite_currency_string_is_rejected 
+(test_anakin_attribution.AttributionTests.test_infinite_currency_string_is_rejected) ... ok
+test_market_table_selects_tomato_not_onion 
+(test_anakin_attribution.AttributionTests.test_market_table_selects_tomato_not_onion) ... ok
+test_related_prices_are_not_used_for_unpriced_product 
+(test_anakin_attribution.AttributionTests.test_related_prices_are_not_used_for_unpriced_product) ... ok
+test_two_500g_variant_is_a_real_total_one_kg_quote 
+(test_anakin_attribution.AttributionTests.test_two_500g_variant_is_a_real_total_one_kg_quote) ... ok
+test_variant_price_matches_one_kg_not_default_250g 
+(test_anakin_attribution.AttributionTests.test_variant_price_matches_one_kg_not_default_250g) ... ok
+test_wrong_product_never_uses_any_price 
+(test_anakin_attribution.AttributionTests.test_wrong_product_never_uses_any_price) ... ok
+test_all_dataset_phone_numbers_blocked 
+(test_collection_migration.CollectionMigrationTests.test_all_dataset_phone_numbers_blocked) ... ok
+test_call_session_expiry (test_collection_migration.CollectionMigrationTests.test_call_session_expiry) ... ok
+test_confirmation_required_before_http 
+(test_collection_migration.CollectionMigrationTests.test_confirmation_required_before_http) ... ok
+test_context_requires_identity_convenience_and_matching_pair 
+(test_collection_migration.CollectionMigrationTests.test_context_requires_identity_convenience_and_matching_pair) ... 
+ok
+test_dashboard_and_boss_use_collection_snapshot 
+(test_collection_migration.CollectionMigrationTests.test_dashboard_and_boss_use_collection_snapshot) ... ok
+test_dead_tunnel_blocks_preview_despite_ready_configuration 
+(test_collection_migration.CollectionMigrationTests.test_dead_tunnel_blocks_preview_despite_ready_configuration) ... ok
+test_dead_tunnel_prevents_submission_and_session_creation 
+(test_collection_migration.CollectionMigrationTests.test_dead_tunnel_prevents_submission_and_session_creation) ... ok
+test_detail_and_all_ten_table_references 
+(test_collection_migration.CollectionMigrationTests.test_detail_and_all_ten_table_references) ... ok
+test_dynamic_transport_readiness_disables_calls_without_restart 
+(test_collection_migration.CollectionMigrationTests.test_dynamic_transport_readiness_disables_calls_without_restart) 
+... ok
+test_elevenlabs_processing_done_and_analysis_not_payment 
+(test_collection_migration.CollectionMigrationTests.test_elevenlabs_processing_done_and_analysis_not_payment) ... ok
+test_gateway_rejects_other_paths_and_large_requests 
+(test_collection_migration.CollectionMigrationTests.test_gateway_rejects_other_paths_and_large_requests) ... ok
+test_legacy_collection_record_polls_bolna 
+(test_collection_migration.CollectionMigrationTests.test_legacy_collection_record_polls_bolna) ... ok
+test_missing_collection_config_no_bolna_fallback 
+(test_collection_migration.CollectionMigrationTests.test_missing_collection_config_no_bolna_fallback) ... ok
+test_missing_source_fails_without_old_source_fallback 
+(test_collection_migration.CollectionMigrationTests.test_missing_source_fails_without_old_source_fallback) ... ok
+test_new_source_all_overdue_and_high_filters 
+(test_collection_migration.CollectionMigrationTests.test_new_source_all_overdue_and_high_filters) ... ok
+test_optout_before_context_prevents_future_calls 
+(test_collection_migration.CollectionMigrationTests.test_optout_before_context_prevents_future_calls) ... ok
+test_original_failing_invoice_pair_is_verifiable 
+(test_collection_migration.CollectionMigrationTests.test_original_failing_invoice_pair_is_verifiable) ... ok
+test_outbound_exact_schema_separate_ids_and_hidden_session 
+(test_collection_migration.CollectionMigrationTests.test_outbound_exact_schema_separate_ids_and_hidden_session) ... ok
+test_outcome_requires_context_and_never_modifies_balances 
+(test_collection_migration.CollectionMigrationTests.test_outcome_requires_context_and_never_modifies_balances) ... ok
+test_phone_normalization_never_invents 
+(test_collection_migration.CollectionMigrationTests.test_phone_normalization_never_invents) ... ok
+test_preview_uses_kartikey_no_amount_before_tool 
+(test_collection_migration.CollectionMigrationTests.test_preview_uses_kartikey_no_amount_before_tool) ... ok
+test_probe_admin_requires_key_and_is_not_public 
+(test_collection_migration.CollectionMigrationTests.test_probe_admin_requires_key_and_is_not_public) ... ok
+test_probe_cannot_write_outcome_or_delete_a_real_call_session 
+(test_collection_migration.CollectionMigrationTests.test_probe_cannot_write_outcome_or_delete_a_real_call_session) ... 
+ok
+test_public_tool_app_does_not_expose_main_api 
+(test_collection_migration.CollectionMigrationTests.test_public_tool_app_does_not_expose_main_api) ... ok
+test_snapshot_integrity_and_exact_totals 
+(test_collection_migration.CollectionMigrationTests.test_snapshot_integrity_and_exact_totals) ... ok
+test_strict_parser_rejects_broken_cell_counts 
+(test_collection_migration.CollectionMigrationTests.test_strict_parser_rejects_broken_cell_counts) ... ok
+test_success_false_not_queued (test_collection_migration.CollectionMigrationTests.test_success_false_not_queued) ... ok
+test_supplier_ledger_stay_on_bolna_and_boss_id_unchanged 
+(test_collection_migration.CollectionMigrationTests.test_supplier_ledger_stay_on_bolna_and_boss_id_unchanged) ... ok
+test_timeout_acceptance_unknown (test_collection_migration.CollectionMigrationTests.test_timeout_acceptance_unknown) 
+... ok
+test_tools_require_static_key_and_call_session 
+(test_collection_migration.CollectionMigrationTests.test_tools_require_static_key_and_call_session) ... ok
+test_unauthorized_provider_response 
+(test_collection_migration.CollectionMigrationTests.test_unauthorized_provider_response) ... ok
+test_bootstrap_has_bounded_attempts (test_collection_repair.ConnectivityTests.test_bootstrap_has_bounded_attempts) ... 
+ok
+test_connection_timeout_fails_closed (test_collection_repair.ConnectivityTests.test_connection_timeout_fails_closed) 
+... ok
+test_corrupt_runtime_status_fails_closed 
+(test_collection_repair.ConnectivityTests.test_corrupt_runtime_status_fails_closed) ... ok
+test_invalid_origin_cannot_send_a_request 
+(test_collection_repair.ConnectivityTests.test_invalid_origin_cannot_send_a_request) ... ok
+test_new_hostname_registration_retries_then_verifies_both_tools 
+(test_collection_repair.ConnectivityTests.test_new_hostname_registration_retries_then_verifies_both_tools) ... ok
+test_only_expected_backend_401_is_available 
+(test_collection_repair.ConnectivityTests.test_only_expected_backend_401_is_available) ... ok
+test_provider_502_and_wrong_401_fail_closed 
+(test_collection_repair.ConnectivityTests.test_provider_502_and_wrong_401_fail_closed) ... ok
+test_runtime_url_refresh_preserves_secrets_and_readiness 
+(test_collection_repair.ConnectivityTests.test_runtime_url_refresh_preserves_secrets_and_readiness) ... ok
+test_windows_sharing_lock_retries_then_saves_atomically 
+(test_collection_repair.ConnectivityTests.test_windows_sharing_lock_retries_then_saves_atomically) ... ok
+test_one_dialogue_no_extra_llm_edges_no_input_mutation 
+(test_collection_repair.WorkflowTests.test_one_dialogue_no_extra_llm_edges_no_input_mutation) ... ok
+test_unique_tool_nodes_are_not_silently_removed 
+(test_collection_repair.WorkflowTests.test_unique_tool_nodes_are_not_silently_removed) ... ok
+test_encrypted_dns_scope_rejects_non_cloudflare_host 
+(test_collection_transport.CollectionTransportTests.test_encrypted_dns_scope_rejects_non_cloudflare_host) ... ok
+test_original_host_and_tls_name_are_preserved 
+(test_collection_transport.CollectionTransportTests.test_original_host_and_tls_name_are_preserved) ... ok
+test_private_dns_answers_are_not_accepted 
+(test_collection_transport.CollectionTransportTests.test_private_dns_answers_are_not_accepted) ... ok
+test_unrelated_service_is_not_resolved_or_rewritten 
+(test_collection_transport.CollectionTransportTests.test_unrelated_service_is_not_resolved_or_rewritten) ... ok
+test_completed_priya_user_turn_is_ingested_once 
+(test_ledger_api.LedgerApiTests.test_completed_priya_user_turn_is_ingested_once) ... ok
+test_failed_provider_verification_cannot_ingest_forged_webhook_debt 
+(test_ledger_api.LedgerApiTests.test_failed_provider_verification_cannot_ingest_forged_webhook_debt) ... ok
+test_intake_replay_list_and_dismiss_do_not_change_original_books 
+(test_ledger_api.LedgerApiTests.test_intake_replay_list_and_dismiss_do_not_change_original_books) ... ok
+test_invalid_or_non_receivable_input_never_writes_state 
+(test_ledger_api.LedgerApiTests.test_invalid_or_non_receivable_input_never_writes_state) ... ok
+test_typed_boss_statement_routes_to_ledger_not_historical_collections 
+(test_ledger_api.LedgerApiTests.test_typed_boss_statement_routes_to_ledger_not_historical_collections) ... ok
+test_untrusted_webhook_text_needs_credentialed_provider_confirmation 
+(test_ledger_api.LedgerApiTests.test_untrusted_webhook_text_needs_credentialed_provider_confirmation) ... ok
+test_only_completed_bolna_priya_user_turns_are_ingested 
+(test_ledger_entries.LedgerCallIngestionTests.test_only_completed_bolna_priya_user_turns_are_ingested) ... ok
+test_unknown_speaker_agent_origin_wrong_call_and_incomplete_call_never_write (test_ledger_entries.LedgerCallIngestionTe
+sts.test_unknown_speaker_agent_origin_wrong_call_and_incomplete_call_never_write) ... ok
+test_parallel_same_source_id_creates_one_and_state_remains_valid 
+(test_ledger_entries.LedgerEntriesStateTests.test_parallel_same_source_id_creates_one_and_state_remains_valid) ... ok
+test_persistence_newest_first_and_dismissal 
+(test_ledger_entries.LedgerEntriesStateTests.test_persistence_newest_first_and_dismissal) ... ok
+test_source_id_is_idempotent_but_distinct_unsourced_statements_survive 
+(test_ledger_entries.LedgerEntriesStateTests.test_source_id_is_idempotent_but_distinct_unsourced_statements_survive) 
+... ok
+test_clear_english_numeric_and_word_statements 
+(test_ledger_entries.LedgerParserTests.test_clear_english_numeric_and_word_statements) ... ok
+test_full_hindi_names_and_paise_are_preserved 
+(test_ledger_entries.LedgerParserTests.test_full_hindi_names_and_paise_are_preserved) ... ok
+test_hinglish_and_devanagari_number_words 
+(test_ledger_entries.LedgerParserTests.test_hinglish_and_devanagari_number_words) ... ok
+test_missing_person_amount_direction_and_self_origin_rejected 
+(test_ledger_entries.LedgerParserTests.test_missing_person_amount_direction_and_self_origin_rejected) ... ok
+test_questions_hypotheticals_negative_repaid_and_corrections_rejected 
+(test_ledger_entries.LedgerParserTests.test_questions_hypotheticals_negative_repaid_and_corrections_rejected) ... ok
+test_supported_assertive_variants_are_receivables 
+(test_ledger_entries.LedgerParserTests.test_supported_assertive_variants_are_receivables) ... ok
+test_unpunctuated_questions_hindi_negatives_and_non_money_rejected 
+(test_ledger_entries.LedgerParserTests.test_unpunctuated_questions_hindi_negatives_and_non_money_rejected) ... ok
+test_auth_failure_stops_all_catalog_job_without_requesting_other_products 
+(test_market_refresh.RefreshTests.test_auth_failure_stops_all_catalog_job_without_requesting_other_products) ... ok
+test_duplicate_capture_never_creates_zero_change 
+(test_market_refresh.RefreshTests.test_duplicate_capture_never_creates_zero_change) ... ok
+test_get_is_cache_only_and_full_catalog_is_preserved 
+(test_market_refresh.RefreshTests.test_get_is_cache_only_and_full_catalog_is_preserved) ... ok
+test_long_and_indian_grouped_rupee_amounts_are_not_truncated 
+(test_market_refresh.RefreshTests.test_long_and_indian_grouped_rupee_amounts_are_not_truncated) ... ok
+test_non_finite_prices_never_become_quotes 
+(test_market_refresh.RefreshTests.test_non_finite_prices_never_become_quotes) ... ok
+test_persistence_retains_real_comparison_across_reload 
+(test_market_refresh.RefreshTests.test_persistence_retains_real_comparison_across_reload) ... ok
+test_previous_success_survives_a_failed_search 
+(test_market_refresh.RefreshTests.test_previous_success_survives_a_failed_search) ... ok
+test_unknown_product_and_missing_key_are_rejected 
+(test_market_refresh.RefreshTests.test_unknown_product_and_missing_key_are_rejected) ... ok
+test_adapter_blocks_missing_key_and_rejects_bare_numbers 
+(test_market_watch.MarketWatchTests.test_adapter_blocks_missing_key_and_rejects_bare_numbers) ... ok
+test_adapter_uses_documented_endpoint_header_and_payload 
+(test_market_watch.MarketWatchTests.test_adapter_uses_documented_endpoint_header_and_payload) ... ok
+test_change_requires_same_product_and_same_source_url 
+(test_market_watch.MarketWatchTests.test_change_requires_same_product_and_same_source_url) ... ok
+test_every_catalog_row_is_preserved_and_catalog_price_is_distinct 
+(test_market_watch.MarketWatchTests.test_every_catalog_row_is_preserved_and_catalog_price_is_distinct) ... ok
+test_filtering_keeps_truthful_rows_and_recomputes_counts 
+(test_market_watch.MarketWatchTests.test_filtering_keeps_truthful_rows_and_recomputes_counts) ... ok
+test_invalid_quote_never_becomes_a_zero_or_unlinked_price 
+(test_market_watch.MarketWatchTests.test_invalid_quote_never_becomes_a_zero_or_unlinked_price) ... ok
+test_quote_no_quote_error_and_not_checked_states_are_explicit 
+(test_market_watch.MarketWatchTests.test_quote_no_quote_error_and_not_checked_states_are_explicit) ... ok
+test_same_source_on_different_product_id_is_not_a_comparison 
+(test_market_watch.MarketWatchTests.test_same_source_on_different_product_id_is_not_a_comparison) ... ok
+test_missing_truncated_or_invalid_body_fails_closed 
+(test_phone_network_check.PhoneNetworkCheckTests.test_missing_truncated_or_invalid_body_fails_closed) ... ok
+test_non_success_http_is_not_verified 
+(test_phone_network_check.PhoneNetworkCheckTests.test_non_success_http_is_not_verified) ... ok
+test_standard_health_response (test_phone_network_check.PhoneNetworkCheckTests.test_standard_health_response) ... ok
+test_unrelated_or_unhealthy_service_is_not_verified 
+(test_phone_network_check.PhoneNetworkCheckTests.test_unrelated_or_unhealthy_service_is_not_verified) ... ok
+test_windows_adb_crcrlf_expansion (test_phone_network_check.PhoneNetworkCheckTests.test_windows_adb_crcrlf_expansion) 
+... ok
+test_refresh_retains_provider_turns_without_changing_flattened_string 
+(test_transcripts.ElevenLabsRefreshTests.test_refresh_retains_provider_turns_without_changing_flattened_string) ... ok
+test_actual_timecode_is_converted_but_missing_time_is_not_created 
+(test_transcripts.TranscriptNormalizationTests.test_actual_timecode_is_converted_but_missing_time_is_not_created) ... 
+ok
+test_call_view_is_pure_and_prefers_retained_structured_turns 
+(test_transcripts.TranscriptNormalizationTests.test_call_view_is_pure_and_prefers_retained_structured_turns) ... ok
+test_explicit_provider_speaker_label_is_retained 
+(test_transcripts.TranscriptNormalizationTests.test_explicit_provider_speaker_label_is_retained) ... ok
+test_json_object_container_and_role_map 
+(test_transcripts.TranscriptNormalizationTests.test_json_object_container_and_role_map) ... ok
+test_json_string_containing_turns_is_decoded 
+(test_transcripts.TranscriptNormalizationTests.test_json_string_containing_turns_is_decoded) ... ok
+test_plain_role_labelled_text_and_continuation 
+(test_transcripts.TranscriptNormalizationTests.test_plain_role_labelled_text_and_continuation) ... ok
+test_provider_turns_preserve_words_and_only_explicit_metadata 
+(test_transcripts.TranscriptNormalizationTests.test_provider_turns_preserve_words_and_only_explicit_metadata) ... ok
+test_unlabelled_text_is_unknown_without_invented_speaker 
+(test_transcripts.TranscriptNormalizationTests.test_unlabelled_text_is_unknown_without_invented_speaker) ... ok
+
+----------------------------------------------------------------------
+Ran 104 tests in 2.883s
+
+OK

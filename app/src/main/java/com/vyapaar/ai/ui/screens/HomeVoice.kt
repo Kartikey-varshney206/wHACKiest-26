@@ -42,7 +42,7 @@ internal fun HomeVoicePanel(vm: AdvisorViewModel) {
     val lines by vm.voice.lines.collectAsState()
     val audioError by vm.voice.error.collectAsState()
     val error = audioError ?: vm.voiceError
-    if (vm.voiceStarting || status != ElevenLabsVoice.Status.IDLE || error != null) {
+    if (vm.voiceStarting || status != ElevenLabsVoice.Status.IDLE || error != null || vm.ledgerNotice != null) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             VCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -66,6 +66,7 @@ internal fun HomeVoicePanel(vm: AdvisorViewModel) {
                     Text(line.text, style = MaterialTheme.typography.bodyMedium)
                 }
                 error?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodySmall, color = V.NegText) }
+                vm.ledgerNotice?.let { Spacer(Modifier.height(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium, color = V.Primary) }
                 Spacer(Modifier.height(8.dp))
                 Text("Tap the mic again to end. You can start a new conversation whenever you need.", style = MaterialTheme.typography.labelSmall, color = V.Muted)
             }

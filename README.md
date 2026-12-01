@@ -1,6 +1,6 @@
 # Vyapaar AI
 
-**An AI business partner for Indian SMEs:** a native Android app plus a secure backend, built around five specialist AI agents and one Boss Agent you can talk to.
+**An AI business partner for Indian SMEs:** a native Android app and backend built around four specialist agents and one conversational Boss Agent, with Priya supporting the additional Ledger workflow.
 
 Vyapaar AI turns a shop's own sales, inventory, supplier and receivables data into decisions. It does three things:
 
@@ -14,6 +14,12 @@ It can also place real AI voice calls to collect dues, follow up with suppliers,
 
 ---
 
+## Current Android release — v1.3
+
+Download the debug APK from [v1.3 splash and Ledger release](https://github.com/Kartikey-varshney206/Manus-AI/releases/tag/v1.3-splash-ledger). This update restores the original deep greens, keeps the white/mint floating navbar slightly darker, adds a native animated-logo launch screen, and saves explicit Boss voice/chat or completed Priya user statements as **Ledger New entries — Needs review**. Notes are separate from original financial records and do not change verified balances. See the [release/testing guide](docs/splash-ledger-release-guide.md).
+
+The pre-change source and v1.2 APK were backed up first at commit `ad345e757d596446dbef264560f8b6d6879056de` and [release v1.2](https://github.com/Kartikey-varshney206/Manus-AI/releases/tag/v1.2-home-voice-market). Credentials and private runtime records are excluded from Git.
+
 ## The agents
 
 | Agent | What it does | Powered by |
@@ -23,7 +29,7 @@ It can also place real AI voice calls to collect dues, follow up with suppliers,
 | **Growth Simulator** | What-if on your real sales: change price by ±x% (all products or one category) and see the estimated revenue, gross-profit and margin impact. Elasticity is derived from your own price-change history; results are always labelled as estimates and list their assumptions. | Business data (Databricks / aligned dataset) |
 | **Supplier Intelligence: Aarav** | Supplier list, reliability, spend, purchase orders, low-stock items and interaction history. "Call via Aarav" places a PO follow-up call. | Bolna voice agent |
 | **Collection Agent: Kartikey** | Supplied Collection snapshot, risk, promises and histories. Calls record customer reports; no payment/settlement is automatically verified or approved. | ElevenLabs native Twilio integration |
-| **Ledger Agent: Priya** | Books summary (sales, purchases, expenses, net) and pending entries. "Ask Priya to call me" has Priya call the owner to update the books. | Bolna voice agent |
+| **Ledger Agent: Priya** | Books summary and pending entries. Explicit caller/Boss receivable statements become New entries marked Needs review; no financial balance is automatically changed. Priya can call the owner to walk through the Ledger. | Bolna voice agent + backend Ledger notes |
 
 There is also an **Approvals** queue (actions proposed by agents that need the owner's OK) and a **Calls** centre that polls ElevenLabs or Bolna according to the saved provider. Legacy Bolna Collection records retain Bolna polling. See [Collection migration and setup](docs/collection-migration.md) and the [reviewed Kartikey prompt](docs/collection-agent-system-prompt.md). The provider migration is implemented locally; live Collection calling remains blocked until credentials, an imported Twilio phone ID and the authenticated server tools are configured.
 

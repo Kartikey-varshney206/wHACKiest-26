@@ -329,13 +329,13 @@ fun PillBottomNav(items: List<NavItem>, current: String?, onSelect: (String) -> 
         items.forEach { item ->
             val sel = item.route == current
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(if (sel) V.Lime else Color.Transparent)
+                Modifier.clip(RoundedCornerShape(50)).background(if (sel) V.NavSelected else Color.Transparent)
                     .clickable { onSelect(item.route) }.padding(horizontal = if (sel) 14.dp else 13.dp, vertical = 11.dp)
                     .animateContentSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(item.icon, item.label, tint = if (sel) V.Primary else V.Muted, modifier = Modifier.size(21.dp))
-                if (sel) { Spacer(Modifier.width(6.dp)); Text(item.label.uppercase(), color = V.Forest, style = MaterialTheme.typography.labelMedium.copy(color = V.Forest, fontWeight = FontWeight.SemiBold)) }
+                Icon(item.icon, item.label, tint = if (sel) V.NavAccent else V.Muted, modifier = Modifier.size(21.dp))
+                if (sel) { Spacer(Modifier.width(6.dp)); Text(item.label.uppercase(), color = V.NavAccent, style = MaterialTheme.typography.labelMedium.copy(color = V.NavAccent, fontWeight = FontWeight.SemiBold)) }
             }
         }
     }

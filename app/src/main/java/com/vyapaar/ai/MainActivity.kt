@@ -1,6 +1,7 @@
 package com.vyapaar.ai
 
 import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,15 +35,30 @@ class VyapaarApp : Application() {
 val LocalContainer = staticCompositionLocalOf<AppContainer> { error("no container") }
 
 class MainActivity : ComponentActivity() {
+    private var showingSplash by mutableStateOf(true)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showingSplash = savedInstanceState?.getBoolean("splash_complete") != true
         enableEdgeToEdge()
         val container = (application as VyapaarApp).container
         setContent {
             VyapaarTheme {
-                CompositionLocalProvider(LocalContainer provides container) { Root() }
+                CompositionLocalProvider(LocalContainer provides container) {
+                    if (showingSplash) AnimatedSplash { showingSplash = false } else Root()
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) showingSplash = true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("splash_complete", !showingSplash)
+        super.onSaveInstanceState(outState)
     }
 }
 
