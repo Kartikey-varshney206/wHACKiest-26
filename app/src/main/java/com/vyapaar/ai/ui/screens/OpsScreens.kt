@@ -67,7 +67,7 @@ class CallSheetViewModel(private val c: AppContainer, val t: CallTarget) : ViewM
         c.session.testPhone = phone.replace(" ", "")
         viewModelScope.launch {
             c.repo.call { call(req(true).copy(phone = phone.replace(" ", ""))) }
-                .onSuccess { placing = false; if (it.status == "FAILED") error = "Bolna: ${it.error}" else onPlaced(it) }
+                .onSuccess { placing = false; if (it.status == "FAILED") error = "${it.provider ?: "Call provider"}: ${it.error}" else onPlaced(it) }
                 .onFailure { placing = false; error = it.message }
         }
     }
@@ -90,17 +90,22 @@ fun CallSheet(target: CallTarget, onDismiss: () -> Unit, onPlaced: (CallRecord) 
                         Text("What the agent will know", style = MaterialTheme.typography.titleSmall)
                         p.data.userData.forEach { (k, v) -> KeyValue(k.replace('_', ' '), v) }
                     }
-                    Text(p.data.warning, style = MaterialTheme.typography.labelSmall.copy(color = V.NegText))
+                    if (!p.data.canCall) {
+                        Text("Calling is unavailable. Check the backend connection and agent configuration, then retry.",
+                            style = MaterialTheme.typography.labelSmall.copy(color = V.NegText))
+                        OutlinePill("Refresh connection", trailing = Icons.Filled.Refresh) { vm.loadPreview() }
+                    }
                 }
             }
             OutlinedTextField(vm.phone, { vm.phone = it }, label = { Text("Number to call (E.164)") }, singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Phone, null, tint = V.Primary) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
             vm.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium.copy(color = V.NegText)) }
-            Text("A real phone call will be placed through Bolna when you confirm.", style = MaterialTheme.typography.bodySmall)
+            val providerName = if (target.purpose == "COLLECTION") "ElevenLabs–Twilio" else "Bolna"
+            Text("A real phone call will be requested through $providerName when you confirm. Use a consenting test recipient.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(50), modifier = Modifier.weight(1f).height(46.dp)) { Text("Cancel") }
-                PillButton(if (vm.placing) "Placing…" else "Confirm & call", Icons.Filled.Call, Modifier.weight(1f), enabled = !vm.placing && vm.preview is UiState.Success) { vm.place(onPlaced) }
+                PillButton(if (vm.placing) "Placing…" else "Confirm & call", Icons.Filled.Call, Modifier.weight(1f), enabled = !vm.placing && (vm.preview as? UiState.Success)?.data?.canCall == true) { vm.place(onPlaced) }
             }
         }
     }
@@ -212,7 +217,7 @@ fun TimelineRow(date: String, title: String, notes: String?) {
     }
 }
 
-// ===================== Collections (Meera) =====================
+// ===================== Collections (Kartikey / ElevenLabs) =====================
 @Composable
 fun CollectionsScreen(nav: NavHostController) {
     var filter by remember { mutableStateOf("high") }
@@ -220,7 +225,7 @@ fun CollectionsScreen(nav: NavHostController) {
     val vm = rememberLoader("col-$filter") { call { collections(filter, "") } }
     val st by vm.state.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        SubHeader("Collection Agent", "Meera · Bolna payment follow-ups") { nav.popBackStack() }
+        SubHeader("Collection Agent", "Kartikey · ElevenLabs–Twilio follow-ups") { nav.popBackStack() }
         Sheet {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SearchField(q, { q = it }, "Search customer, shop or invoice")
@@ -236,6 +241,7 @@ fun CollectionsScreen(nav: NavHostController) {
                             Text("Outstanding", style = MaterialTheme.typography.bodySmall)
                             Text(inr(d.total), style = MaterialTheme.typography.headlineSmall)
                             Text("${d.count} invoices · as of ${d.meta.asOf}", style = MaterialTheme.typography.bodySmall)
+                            Text(d.meta.note, style = MaterialTheme.typography.labelSmall.copy(color = V.Muted))
                         }
                     }
                     items(list, key = { it.invoiceId }) { r ->
@@ -248,7 +254,7 @@ fun CollectionsScreen(nav: NavHostController) {
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(inr(r.amount), style = MaterialTheme.typography.titleSmall)
-                                    Text("${r.daysOverdue} days overdue", style = MaterialTheme.typography.labelSmall.copy(color = V.NegText))
+                                    Text(if (r.daysOverdue > 0) "${r.daysOverdue} days overdue" else "Not overdue at snapshot", style = MaterialTheme.typography.labelSmall.copy(color = if (r.daysOverdue > 0) V.NegText else V.Muted))
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
@@ -282,12 +288,29 @@ fun CollectionDetailScreen(nav: NavHostController, id: String) {
                         d.riskProfile?.let { rp ->
                             KeyValue("Credit limit", inr(rp["CreditLimit"]?.toDoubleOrNull() ?: 0.0))
                             KeyValue("Reliability score", rp["PaymentReliabilityScore"] ?: "-")
-                            KeyValue("Overdue invoices", rp["OverdueInvoiceCount"] ?: "-")
+                            KeyValue("Overdue invoices", rp["OverdueInvoices"] ?: "-")
                         }
                         Spacer(Modifier.height(10.dp))
-                        PillButton("Call via Meera", Icons.Filled.Call, Modifier.fillMaxWidth()) {
+                        PillButton(if (d.optedOut) "Customer opted out" else "Call via Kartikey", Icons.Filled.Call, Modifier.fillMaxWidth(), enabled = !d.optedOut && d.amount > 0) {
                             sheet.value = CallTarget("COLLECTION", d.invoiceId, "Collection call · ${d.shopName}")
                         }
+                    }
+                    d.meta?.let { SourceNote("Collection snapshot ${it.asOf}. ${it.note}") }
+                    d.promises?.takeIf { it.isNotEmpty() }?.let { rows ->
+                        Text("Supplied promises (not proof of payment)", style = MaterialTheme.typography.titleMedium)
+                        VCard(padding = 12.dp) { rows.forEach { p -> TimelineRow(p["PromisedPaymentDate"] ?: "", "${p["Outcome"]} · ${p["PromisedAmount"]} INR", "Logged ${p["PromiseLoggedDate"]}; supplied history may follow the snapshot") } }
+                    }
+                    d.payments?.takeIf { it.isNotEmpty() }?.let { rows ->
+                        Text("Generated payment references (demo)", style = MaterialTheme.typography.titleMedium)
+                        VCard(padding = 12.dp) { rows.forEach { p -> TimelineRow(p["PaymentDate"] ?: "", "${p["AmountPaid"]} INR · ${p["PaymentMode"]}", p["ReferenceNo"]) } }
+                    }
+                    d.historicalCallLogs?.takeIf { it.isNotEmpty() }?.let { rows ->
+                        Text("Generated historical call logs", style = MaterialTheme.typography.titleMedium)
+                        VCard(padding = 12.dp) { rows.take(10).forEach { p -> TimelineRow(p["Date"] ?: "", p["CallOutcome"] ?: "", p["Summary"]) } }
+                    }
+                    d.outcomes?.takeIf { it.isJsonArray && it.asJsonArray.size() > 0 }?.let {
+                        Text("Recorded follow-up reports (not reconciled)", style = MaterialTheme.typography.titleMedium)
+                        VCard(padding = 12.dp) { Text(it.toString(), style = MaterialTheme.typography.bodySmall) }
                     }
                     if (d.interactions.isNotEmpty()) {
                         Text("Follow-up history", style = MaterialTheme.typography.titleMedium)
@@ -295,7 +318,7 @@ fun CollectionDetailScreen(nav: NavHostController, id: String) {
                             d.interactions.forEach { i -> TimelineRow(i["Date"] ?: "", "${i["ActionType"] ?: ""} · ${i["Channel"] ?: ""}", listOfNotNull(i["Notes"], i["Status"]).joinToString(" · ")) }
                         }
                     }
-                    if (d.calls.isNotEmpty()) { Text("Meera calls", style = MaterialTheme.typography.titleMedium); d.calls.forEach { CallRow(it) {} } }
+                    if (d.calls.isNotEmpty()) { Text("Live-provider collection calls", style = MaterialTheme.typography.titleMedium); d.calls.forEach { CallRow(it) {} } }
                 }
             }
         }
@@ -368,7 +391,7 @@ fun CallsScreen(nav: NavHostController) {
     var open by remember { mutableStateOf<CallRecord?>(null) }
     // poll while any call is still in progress
     LaunchedEffect(st) {
-        val active = (st as? UiState.Success)?.data?.any { it.status !in setOf("COMPLETED", "FAILED", "NO_ANSWER", "BUSY") } == true
+        val active = (st as? UiState.Success)?.data?.any { it.status !in setOf("COMPLETED", "FAILED", "NO_ANSWER", "BUSY", "SUBMISSION_UNKNOWN", "SUBMITTED_UNTRACKED") } == true
         if (active) { delay(5000); if (isActive) vm.load(silent = true) }
     }
     Column(Modifier.fillMaxSize()) {
@@ -377,7 +400,7 @@ fun CallsScreen(nav: NavHostController) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Calls", style = MaterialTheme.typography.headlineMedium)
-                    Text("Meera · Aarav · Priya via Bolna", style = MaterialTheme.typography.bodySmall)
+                    Text("Kartikey: ElevenLabs · Aarav / Priya: Bolna", style = MaterialTheme.typography.bodySmall)
                 }
                 OutlinePill("Refresh", trailing = Icons.Filled.Refresh) { vm.load() }
             }
@@ -400,7 +423,7 @@ fun CallRow(cr: CallRecord, onClick: () -> Unit) {
             IconBadge(ic, tint, bg, 34.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("${cr.agent} · ${cr.agentRole}", style = MaterialTheme.typography.titleSmall)
+                Text("${cr.agent} · ${cr.provider ?: "Bolna (legacy)"}", style = MaterialTheme.typography.titleSmall)
                 Text(cr.target?.get("label") ?: cr.phone, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${cr.phone} · ${cr.createdAt.replace('T', ' ')}", style = MaterialTheme.typography.labelSmall.copy(color = V.Muted))
             }
@@ -408,23 +431,6 @@ fun CallRow(cr: CallRecord, onClick: () -> Unit) {
         }
         cr.error?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(color = V.NegText), maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
-}
-
-@Composable
-private fun CallDetailDialog(cr: CallRecord, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        title = { Text("${cr.agent} call") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                KeyValue("Status", cr.status); KeyValue("Bolna status", cr.rawStatus ?: "-"); KeyValue("Execution", cr.executionId ?: "-")
-                cr.error?.let { Text("Error: $it", color = V.NegText) }
-                Spacer(Modifier.height(8.dp))
-                Text("Transcript", style = MaterialTheme.typography.titleSmall)
-                Text(cr.transcript ?: if (cr.status == "COMPLETED") "No transcript returned." else "Available after the call is completed.", style = MaterialTheme.typography.bodySmall)
-                cr.extractedData?.takeIf { !it.isJsonNull }?.let { Spacer(Modifier.height(8.dp)); Text("Extracted data", style = MaterialTheme.typography.titleSmall); Text(it.toString(), style = MaterialTheme.typography.bodySmall) }
-                cr.recordingUrl?.let { Spacer(Modifier.height(8.dp)); Text("Recording: $it", style = MaterialTheme.typography.labelSmall.copy(color = V.Primary)) }
-            }
-        })
 }
 
 // ===================== Approvals =====================

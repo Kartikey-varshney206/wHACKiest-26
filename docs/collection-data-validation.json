@@ -1,0 +1,231 @@
+{
+  "valid": true,
+  "as_of": "2025-06-01",
+  "tables": {
+    "invoices_receivables": {
+      "filename": "invoices_receivables.md",
+      "sha256": "6f762d021e6f6266af2c9d908d3ce3157bd1d0c17cbfe9f5de53553b1fce6c85",
+      "declared_rows": 3000,
+      "rows": 3000,
+      "columns": [
+        "InvoiceID",
+        "InvoiceDate",
+        "DueDate",
+        "CustomerID",
+        "TotalInvoiceValue",
+        "Status",
+        "PaidDate",
+        "AmountPaid",
+        "AmountOutstanding",
+        "PaymentTermsDays",
+        "DaysToPay",
+        "DaysLateAtPayment",
+        "DaysOverdueAsOf",
+        "AgingBucket",
+        "LineCount"
+      ],
+      "origin": "Derived (invoices + customers) + generated payment dates"
+    },
+    "pending_payments_worklist": {
+      "filename": "pending_payments_worklist.md",
+      "sha256": "3cd2c6bd548135cdfad1b30b30e0f87f66601d961d7d1605c557edcc59111834",
+      "declared_rows": 250,
+      "rows": 250,
+      "columns": [
+        "InvoiceID",
+        "InvoiceDate",
+        "DueDate",
+        "CustomerID",
+        "AmountPending",
+        "DaysOverdue",
+        "DisplayName",
+        "ContactName",
+        "PhoneE164",
+        "Email",
+        "PreferredChannel",
+        "Language",
+        "RiskTier",
+        "PaymentReliabilityScore",
+        "CreditLimit",
+        "AgingBucket",
+        "LastContactDate",
+        "LastActionType",
+        "ContactAttempts",
+        "SuggestedNextAction",
+        "ApprovalRequired"
+      ],
+      "origin": "Original pending_payments + derived enrichment"
+    },
+    "customer_risk_profile": {
+      "filename": "customer_risk_profile.md",
+      "sha256": "c94d07ee97597781c0f6ef2ef1916c60299e5d36799d65ed63ab07025ff3b138",
+      "declared_rows": 956,
+      "rows": 956,
+      "columns": [
+        "CustomerID",
+        "DisplayName",
+        "ContactName",
+        "Email",
+        "PhoneE164",
+        "PhoneValid",
+        "PreferredChannel",
+        "Language",
+        "ContactableOnPreferredChannel",
+        "PaymentTermsDays",
+        "CreditLimit",
+        "TotalInvoices",
+        "TotalBilled",
+        "TotalOutstanding",
+        "CreditUtilisation",
+        "OverLimit",
+        "OpenInvoices",
+        "OverdueInvoices",
+        "OverdueAmount",
+        "MaxDaysOverdue",
+        "AvgDaysToPay",
+        "OnTimePaymentRate",
+        "PaymentReliabilityScore",
+        "RiskTier"
+      ],
+      "origin": "Derived/recomputed (replaces original 227-row file)"
+    },
+    "payments_received": {
+      "filename": "payments_received.md",
+      "sha256": "2c6c52891fc25591923f51dec2479e0f4718edd7b9b98da4abeefc295fc0eb1c",
+      "declared_rows": 2750,
+      "rows": 2750,
+      "columns": [
+        "PaymentID",
+        "InvoiceID",
+        "CustomerID",
+        "PaymentDate",
+        "AmountPaid",
+        "PaymentMode",
+        "ReferenceNo"
+      ],
+      "origin": "Generated (paid invoices)"
+    },
+    "payment_promises": {
+      "filename": "payment_promises.md",
+      "sha256": "63ffa6f6a2d52c80b6f85abb635e87be551bdc2ada454c7713244c5ff9a3cdf9",
+      "declared_rows": 125,
+      "rows": 125,
+      "columns": [
+        "PromiseID",
+        "InvoiceID",
+        "CustomerID",
+        "PromiseLoggedDate",
+        "PromisedPaymentDate",
+        "PromisedAmount",
+        "Outcome"
+      ],
+      "origin": "Derived from original interactions"
+    },
+    "collections_interactions": {
+      "filename": "collections_interactions.md",
+      "sha256": "79b2690158e5c63e1381f02a49c95bf635892d75f0947b0a516259b78d600b20",
+      "declared_rows": 1117,
+      "rows": 1117,
+      "columns": [
+        "InteractionID",
+        "InvoiceID",
+        "CustomerID",
+        "Date",
+        "Channel",
+        "ActionType",
+        "Notes",
+        "Status",
+        "DaysOverdueAtContact",
+        "SequenceNo"
+      ],
+      "origin": "Original (cleaned + context columns)"
+    },
+    "ai_call_logs": {
+      "filename": "ai_call_logs.md",
+      "sha256": "31d70c10edbe724dd585cb90c7db7d9241deadcbb37d95b42646a010a94f4475",
+      "declared_rows": 139,
+      "rows": 139,
+      "columns": [
+        "CallID",
+        "InteractionID",
+        "InvoiceID",
+        "CustomerID",
+        "Date",
+        "CallOutcome",
+        "DurationSec",
+        "Sentiment",
+        "Summary"
+      ],
+      "origin": "Generated (from phone interactions)"
+    },
+    "aging_summary": {
+      "filename": "aging_summary.md",
+      "sha256": "dc40558225a3c77f1ff3bf9370bcc34b94180fddce6aeec5db0a862af508cdbf",
+      "declared_rows": 5,
+      "rows": 5,
+      "columns": [
+        "AsOfDate",
+        "AgingBucket",
+        "Invoices",
+        "Outstanding",
+        "PctOfOutstanding"
+      ],
+      "origin": "Derived"
+    },
+    "collection_policy": {
+      "filename": "collection_policy.md",
+      "sha256": "fcd888a5f4c590e7cec9e41c70ace767d83c5f98f68003577207d984cb4c212f",
+      "declared_rows": 6,
+      "rows": 6,
+      "columns": [
+        "Stage",
+        "DaysOverdueFrom",
+        "DaysOverdueTo",
+        "RiskTierApplies",
+        "Channel",
+        "Tone",
+        "OwnerApprovalRequired",
+        "Action"
+      ],
+      "origin": "Generated"
+    },
+    "reminder_templates": {
+      "filename": "reminder_templates.md",
+      "sha256": "6ef69d722870da6aa1c5a60504d89a13f9554add3b30e1e6a77db5a9c78620a2",
+      "declared_rows": 33,
+      "rows": 33,
+      "columns": [
+        "TemplateID",
+        "Stage",
+        "Channel",
+        "Language",
+        "MessageBody",
+        "Placeholders"
+      ],
+      "origin": "Generated (EN/HI/KN)"
+    }
+  },
+  "errors": [],
+  "warnings": [
+    "payment_promises: 86 records have dates after 2025-06-01; preserved as supplied, not reconciled into balances",
+    "collections_interactions: 603 records have dates after 2025-06-01; preserved as supplied, not reconciled into balances",
+    "ai_call_logs: 75 records have dates after 2025-06-01; preserved as supplied, not reconciled into balances",
+    "Worklist has 154 missing/invalid phones and 96 float-string phone exports; normalized views only, all dataset phones blocked",
+    "Generated payments and historical call logs are reference/demo data, not real provider operations",
+    "Policy/templates are reference-only: no automatic fees, payment links, settlements or legal notices"
+  ],
+  "invoice_status_counts": {
+    "Pending": 250,
+    "Paid": 2750
+  },
+  "pending_count": 250,
+  "overdue_count": 144,
+  "outstanding": "43316203.22",
+  "overdue_outstanding": "25414226.01",
+  "generated_payment_total": "506494678.75",
+  "post_snapshot_records": {
+    "payment_promises": 86,
+    "collections_interactions": 603,
+    "ai_call_logs": 75
+  }
+}

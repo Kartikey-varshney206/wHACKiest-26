@@ -41,6 +41,7 @@ data class Dashboard(
     @SerializedName("top_products") val topProducts: List<TopProduct>,
     @SerializedName("pending_approvals") val pendingApprovals: Int,
     val agents: List<AgentStatus>,
+    @SerializedName("collection_meta") val collectionMeta: Meta? = null,
 )
 
 data class PricePoint(val date: String, val old: Double, val new: Double, @SerializedName("change_pct") val changePct: Double, val notes: String)
@@ -111,6 +112,13 @@ data class CollectionDetail(
     @SerializedName("preferred_channel") val preferredChannel: String?,
     @SerializedName("risk_profile") val riskProfile: Map<String, String>?,
     val interactions: List<Map<String, String>>, val calls: List<CallRecord>,
+    val meta: Meta? = null,
+    val promises: List<Map<String, String>>? = null,
+    val payments: List<Map<String, String>>? = null,
+    @SerializedName("historical_call_logs") val historicalCallLogs: List<Map<String, String>>? = null,
+    val outcomes: JsonElement? = null,
+    @SerializedName("opted_out") val optedOut: Boolean = false,
+    val status: String? = null,
 )
 
 data class LedgerEntry(val date: String, val type: String, val ref: String, val party: String, val debit: Double, val credit: Double, val status: String)
@@ -136,15 +144,25 @@ data class CallRequest(
     val confirm: Boolean, @SerializedName("owner_name") val ownerName: String? = null,
     @SerializedName("business_name") val businessName: String? = null, val language: String? = null,
 )
-data class CallPreview(val agent: String, @SerializedName("user_data") val userData: Map<String, String>, val target: Map<String, String>, val warning: String)
+data class CallPreview(val agent: String, @SerializedName("user_data") val userData: Map<String, String>, val target: Map<String, String>, val warning: String,
+    val provider: String? = null, @SerializedName("can_call") val canCall: Boolean = true)
 data class CallRecord(
     val id: String, val purpose: String, val agent: String, @SerializedName("agent_role") val agentRole: String,
     val phone: String, val target: Map<String, String>?, val status: String,
     @SerializedName("created_at") val createdAt: String, @SerializedName("execution_id") val executionId: String?,
-    val transcript: String?, @SerializedName("extracted_data") val extractedData: JsonElement?,
+    val transcript: JsonElement?, @SerializedName("extracted_data") val extractedData: JsonElement?,
     @SerializedName("recording_url") val recordingUrl: String?, val error: String?,
     @SerializedName("raw_status") val rawStatus: String?,
+    val provider: String? = null,
+    @SerializedName("conversation_id") val conversationId: String? = null,
+    @SerializedName("twilio_call_sid") val twilioCallSid: String? = null,
+    @SerializedName("poll_error") val pollError: String? = null,
+    @SerializedName("transcript_turns") val transcriptTurns: List<TranscriptTurn>? = null,
+    @SerializedName("transcript_text") val transcriptText: String? = null,
 )
+
+data class TranscriptTurn(val role: String?, val text: String, val speaker: String? = null,
+    @SerializedName("timestamp_seconds") val timestampSeconds: Double? = null)
 
 data class AdvisorSession(@SerializedName("agent_id") val agentId: String, @SerializedName("ws_url") val wsUrl: String, val mode: String)
 data class AdvisorContext(val text: String)

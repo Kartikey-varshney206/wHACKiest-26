@@ -24,6 +24,7 @@ import com.vyapaar.ai.LocalContainer
 import com.vyapaar.ai.data.AppContainer
 import com.vyapaar.ai.data.SessionStore
 import com.vyapaar.ai.data.model.LoginRequest
+import com.vyapaar.ai.ui.components.BusinessMark
 import com.vyapaar.ai.ui.theme.V
 import kotlinx.coroutines.launch
 
@@ -58,7 +59,7 @@ fun LoginScreen(onDone: () -> Unit) {
         Column(Modifier.padding(24.dp)) {
             Spacer(Modifier.height(24.dp))
             Box(Modifier.size(64.dp).clip(CircleShape).background(V.Lime), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Spa, null, tint = V.Forest, modifier = Modifier.size(34.dp))
+                BusinessMark(64.dp)
             }
             Spacer(Modifier.height(20.dp))
             Text("Vyapaar AI", style = MaterialTheme.typography.displaySmall.copy(color = Color.White))
@@ -73,9 +74,9 @@ fun LoginScreen(onDone: () -> Unit) {
             Field("Email", vm.email, Icons.Filled.Email, KeyboardType.Email) { vm.email = it }
             Field("Business name (optional)", vm.business, Icons.Filled.Storefront) { vm.business = it }
             Field("Server URL", vm.server, Icons.Filled.Dns, KeyboardType.Uri) { vm.server = it }
-            Text("Phone on same Wi-Fi: http://<PC-IP>:8000/  ·  Emulator: http://10.0.2.2:8000/", style = MaterialTheme.typography.labelSmall.copy(color = V.Muted))
+            Text("Wi-Fi / hotspot / Ethernet: use the current laptop URL shown by show_backend_connections.bat.", style = MaterialTheme.typography.labelSmall.copy(color = V.Muted))
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { vm.server = "http://192.168.1.92:8000/" }, label = { Text("PC Wi-Fi") })
+                AssistChip(onClick = { vm.server = c.session.baseUrl }, label = { Text("Saved connection") })
                 AssistChip(onClick = { vm.server = "http://10.0.2.2:8000/" }, label = { Text("Emulator") })
             }
             vm.error?.let { Spacer(Modifier.height(10.dp)); Text(it, color = V.NegText, style = MaterialTheme.typography.bodyMedium.copy(color = V.NegText)) }

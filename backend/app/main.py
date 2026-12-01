@@ -28,7 +28,16 @@ from typing import Any, Optional
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel
+
+from .collection_data import CollectionStore, money, normalize_phone
+from .collection_tools import CollectionTools
+from . import elevenlabs_collection as EL_COLLECTION
+from . import collection_connectivity as COLLECTION_CONNECTIVITY
+from .transcripts import call_view
+from .anakin_prices import run_research as run_anakin_research
+from .market_refresh import MarketRefresh
 
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
@@ -53,6 +62,8 @@ def load_env() -> dict[str, str]:
 ENV = load_env()
 CFG = lambda k, d="": ENV.get(k) or d  # noqa: E731
 
+COLLECTION_AGENT = {"name": "Kartikey", "role": "Collections", "provider": "elevenlabs",
+                    "id": CFG("ELEVENLABS_COLLECTION_AGENT_ID", "agent_1101m8rhy7e0en79zrrf78bss6c7")}
 BOLNA_AGENTS = {
     "COLLECTION": {"name": "Meera", "role": "Collections", "id": CFG("BOLNA_AGENT_MEERA_COLLECTIONS")},
     "SUPPLIER": {"name": "Aarav", "role": "Supplier", "id": CFG("BOLNA_AGENT_AARAV_SUPPLIER")},
@@ -155,6 +166,7 @@ class Data:
 
 
 DATA = Data()
+COLLECTIONS = CollectionStore(Path(CFG("COLLECTION_DATA_DIR", str(ROOT / "datasets" / "collections" / "snapshot-2025-06-01"))))
 LOCK = threading.Lock()
 
 
@@ -186,6 +198,68 @@ def inr(x: float) -> str:
 app = FastAPI(title="Vyapaar AI Backend", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+COLLECTION_TOOLS = CollectionTools(COLLECTIONS, CFG, jload, jsave, LOCK)
+app.include_router(COLLECTION_TOOLS.router)
+# Deploy only this entry point behind authenticated HTTPS for ElevenLabs tools.
+# The main hackathon API (dummy login/admin/calling routes) stays on the LAN.
+collection_tool_app = FastAPI(title="Vyapaar Collection Tools", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.post("/api/admin/collection-connectivity-session")
+def create_connectivity_session(req: Request):
+    return COLLECTION_TOOLS.create_probe_session(req.headers.get("X-Collection-Tool-Key"))
+
+
+@app.delete("/api/admin/collection-connectivity-session")
+def remove_connectivity_session(req: Request):
+    return COLLECTION_TOOLS.remove_probe_session(req.headers.get("X-Collection-Tool-Key"),
+                                               req.headers.get("X-Collection-Session"))
+
+
+@collection_tool_app.post("/api/collection-tools/{tool_name}")
+async def scoped_collection_tool(tool_name: str, req: Request):
+    # Never offer an arbitrary proxy URL or expose the rest of the demo API.
+    if tool_name not in ("get_collection_context", "record_collection_outcome"):
+        raise HTTPException(404, "Not found")
+    chunks, size = [], 0
+    async for chunk in req.stream():
+        size += len(chunk)
+        if size > 8192:
+            raise HTTPException(413, "Tool request too large")
+        chunks.append(chunk)
+    headers = {"Content-Type": "application/json"}
+    for name in ("X-Collection-Tool-Key", "X-Collection-Session"):
+        if req.headers.get(name):
+            headers[name] = req.headers[name]
+    try:
+        # Loopback only. All auth/session checks and JSON writes run in main's
+        # process, avoiding independent file-state writers in the tool gateway.
+        transport = getattr(collection_tool_app.state, "backend_transport", None)
+        async with httpx.AsyncClient(timeout=20, transport=transport) as client:
+            r = await client.post(f"http://127.0.0.1:8000/api/collection-tools/{tool_name}",
+                                  headers=headers, content=b"".join(chunks))
+        return Response(content=r.content, status_code=r.status_code, media_type="application/json")
+    except httpx.HTTPError:
+        raise HTTPException(503, "Collection backend unavailable; do not disclose unverified financial details")
+
+
+def collection_data():
+    if COLLECTIONS.error:
+        raise HTTPException(503, f"Collection snapshot unavailable: {COLLECTIONS.error}")
+    return COLLECTIONS
+
+
+def collection_config():
+    return COLLECTION_CONNECTIVITY.runtime_config(CFG, STATE)
+
+
+def collection_connectivity():
+    cfg = collection_config()
+    blockers = EL_COLLECTION.blockers(cfg)
+    if blockers:
+        return {"available": False, "reason": "; ".join(blockers)}
+    return COLLECTION_CONNECTIVITY.probe(cfg)
+
 
 @app.get("/api/health")
 def health():
@@ -197,6 +271,12 @@ def health():
                 "bolna_from_number": CFG("BOLNA_FROM_PHONE_NUMBER") or "account default",
                 "elevenlabs_agent": CFG("ELEVENLABS_AGENT_ID") or "missing",
                 "elevenlabs_signed_url": bool(CFG("ELEVENLABS_API_KEY")),
+                "collection_provider": "ElevenLabs · Kartikey · Twilio",
+                "collection_agent": COLLECTION_AGENT["id"],
+                "collection_config_blockers": EL_COLLECTION.blockers(collection_config()),
+                "collection_live_status": "Fresh scoped gateway check required in preview and before each new call; future uptime not guaranteed",
+                "collection_data": COLLECTIONS.error or COLLECTIONS.meta()["source"],
+                "collection_as_of": None if COLLECTIONS.error else COLLECTIONS.as_of,
             },
             "default_test_phone": CFG("DEFAULT_TEST_PHONE")}
 
@@ -210,7 +290,8 @@ def meta():
 def reload_data():
     with LOCK:
         DATA.load()
-    return DATA.meta()
+        COLLECTIONS.load()
+    return {**DATA.meta(), "collection_meta": collection_data().meta()}
 
 
 # ---- auth (hackathon: dummy login, no password) ---------------------------------
@@ -259,8 +340,8 @@ def dashboard(period: str = "all"):
     rev, gp = sales_metrics(cur)
     prev_rev, prev_gp = sales_metrics(prev) if prev_from else (0, 0)
 
-    pending = DATA.t["pending_payments"]
-    pend_amt = sum(float(p["AmountPending"]) for p in pending)
+    pending = collection_data().pending
+    pend_amt = float(sum((money(p["AmountPending"]) for p in pending), money(0)))
     overdue = [p for p in pending if int(p["DaysOverdue"]) > 0]
     low = [i for i in DATA.t["inventory"] if int(i["QuantityInStock"]) < int(i["ReorderPoint"])]
 
@@ -285,6 +366,7 @@ def dashboard(period: str = "all"):
     pending_appr = [a for a in approvals_list() if a["Status"] == "Pending Approval"]
     return {
         "meta": DATA.meta(),
+        "collection_meta": COLLECTIONS.meta(),
         "period": {"key": period, "label": label,
                    "from": cur_from.isoformat(), "to": last.isoformat(),
                    "compare_from": prev_from.isoformat() if prev_from else None,
@@ -298,7 +380,8 @@ def dashboard(period: str = "all"):
              "sub": f"{(gp / rev * 100) if rev else 0:.1f}% margin",
              "info": "Revenue minus purchase cost (weighted avg PO cost per unit)"},
             {"key": "pending", "label": "Pending Collections", "value": round(pend_amt, 2), "display": inr(pend_amt),
-             "count": len(pending), "sub": f"{len(overdue)} invoices overdue"},
+             "count": len(pending), "sub": f"{len(overdue)} overdue · snapshot {COLLECTIONS.as_of}",
+             "info": COLLECTIONS.meta()["note"]},
             {"key": "low_stock", "label": "Low Stock Items", "value": len(low), "display": str(len(low)),
              "sub": f"of {len(DATA.t['inventory'])} products below reorder point"},
         ],
@@ -314,7 +397,7 @@ def agents_status():
         {"key": "price", "name": "Price Advisor", "tech": "Anakin", "status": "online" if CFG("ANAKIN_API_KEY") else "offline"},
         {"key": "growth", "name": "Growth Simulator", "tech": DATA.source, "status": "online"},
         {"key": "supplier", "name": "Supplier Intelligence", "tech": "Bolna · Aarav", "status": "online"},
-        {"key": "collection", "name": "Collection Agent", "tech": "Bolna · Meera", "status": "online"},
+        {"key": "collection", "name": "Collection Agent", "tech": "ElevenLabs · Kartikey", "status": "not configured" if EL_COLLECTION.blockers(CFG) else "configured (unverified)"},
         {"key": "ledger", "name": "Ledger Agent", "tech": "Bolna · Priya", "status": "online"},
         {"key": "advisor", "name": "AI Advisor", "tech": "ElevenLabs", "status": "online" if CFG("ELEVENLABS_AGENT_ID") else "offline"},
     ]
@@ -362,56 +445,20 @@ class ResearchIn(BaseModel):
     query: Optional[str] = None
 
 
+MARKET_WATCH = MarketRefresh(DATA.t["products"], DATA.categories, CFG, run_anakin_research, STATE / "market-watch-cache.json")
+
+
 @app.post("/api/price-advisor/research")
 def research(body: ResearchIn):
-    key = CFG("ANAKIN_API_KEY")
-    if not key:
+    if not CFG("ANAKIN_API_KEY"):
         raise HTTPException(503, "Anakin API key not configured")
     prod = DATA.products.get(body.product_id or "")
     name = prod["ProductName"] if prod else (body.query or "").strip()
     if not name:
         raise HTTPException(400, "product_id or query required")
-    prompt = f"{name} price in India buy online"
-    started = datetime.now().isoformat(timespec="seconds")
-    try:
-        r = httpx.post(f"{CFG('ANAKIN_BASE_URL', 'https://api.anakin.io/v1')}/search",
-                       headers={"X-API-Key": key}, json={"prompt": prompt, "limit": 10}, timeout=60)
-        r.raise_for_status()
-        res = r.json()
-    except httpx.HTTPError as e:
-        return {"status": "FAILED", "product": name, "error": f"Anakin request failed: {e}", "started_at": started}
-
-    offers, sources = [], []
-    my_price = float(prod["DefaultSellingPrice"]) if prod else None
-    for item in res.get("results", []):
-        text = f"{item.get('title', '')} {item.get('snippet', '')}"
-        src = {"title": item.get("title"), "url": item.get("url"), "snippet": item.get("snippet"),
-               "date": item.get("date"), "last_updated": item.get("last_updated")}
-        sources.append(src)
-        for m in PRICE_RE.finditer(text):
-            val = float(m.group(1).replace(",", ""))
-            # ignore implausible values (EMI, shipping etc.) relative to own price
-            if my_price and not (0.3 * my_price <= val <= 3 * my_price):
-                continue
-            host = re.sub(r"^https?://(www\.)?", "", item.get("url") or "").split("/")[0]
-            offers.append({"source": host, "url": item.get("url"), "price": val, "matched_text": m.group(0),
-                           "captured_at": item.get("last_updated") or item.get("date") or started})
-            break
-    status = "DONE" if offers else ("PARTIAL" if sources else "NO_RESULTS")
-    summary = None
-    if offers and my_price:
-        prices = [o["price"] for o in offers]
-        lo, hi, avg = min(prices), max(prices), sum(prices) / len(prices)
-        pos = "above" if my_price > avg else "below"
-        summary = {"min": lo, "max": hi, "avg": round(avg, 2), "your_price": my_price,
-                   "diff_vs_avg_pct": round((my_price - avg) / avg * 100, 1),
-                   "insight": f"Your price {inr(my_price)} is {abs(round((my_price - avg) / avg * 100, 1))}% {pos} the "
-                              f"average of {len(offers)} competitor prices found ({inr(lo)} – {inr(hi)})."}
-    out = {"id": res.get("id"), "status": status, "product": name, "product_id": body.product_id,
-           "query": prompt, "offers": offers, "sources": sources, "summary": summary,
-           "started_at": started, "completed_at": datetime.now().isoformat(timespec="seconds"),
-           "engine": "Anakin /v1/search",
-           "note": "Prices are extracted only from text returned by Anakin; sources linked."}
+    out = run_anakin_research(prod or name, CFG)
+    if prod:
+        MARKET_WATCH.record(out)
     hist = jload("research.json", [])
     hist.insert(0, out)
     jsave("research.json", hist[:50])
@@ -421,6 +468,19 @@ def research(body: ResearchIn):
 @app.get("/api/price-advisor/history")
 def research_history():
     return jload("research.json", [])
+
+
+@app.get("/api/market-watch")
+def market_watch(q: str = "", category_id: Optional[str] = None):
+    return MARKET_WATCH.snapshot(q, category_id)
+
+
+@app.post("/api/market-watch/refresh")
+def refresh_market_watch(body: ResearchIn):
+    try:
+        return MARKET_WATCH.refresh(body.product_id)
+    except ValueError as error:
+        raise HTTPException(404 if "not found" in str(error) else 503, str(error))
 
 
 # ---- growth simulator --------------------------------------------------------------
@@ -537,18 +597,21 @@ def supplier(sid: str):
 
 # ---- collections -------------------------------------------------------------------
 def receivable_view(p):
-    c = DATA.customers.get(p["CustomerID"], {})
-    r = DATA.risk.get(p["CustomerID"], {})
+    store = collection_data()
+    c = store.contact(p)
     return {"invoice_id": p["InvoiceID"], "invoice_date": p["InvoiceDate"], "due_date": p["DueDate"],
             "customer_id": p["CustomerID"], "customer_name": c.get("ContactName", ""), "shop_name": c.get("DisplayName", ""),
-            "phone": c.get("Phone", ""), "amount": float(p["AmountPending"]), "days_overdue": int(p["DaysOverdue"]),
-            "risk_tier": r.get("RiskTier"), "reliability": r.get("PaymentReliabilityScore"),
-            "preferred_channel": r.get("PreferredChannel"), "do_not_dial": True}
+            "phone": normalize_phone(c.get("PhoneE164", "")), "amount": float(money(p["AmountOutstanding"])), "days_overdue": int(p["DaysOverdueAsOf"]),
+            "risk_tier": c.get("RiskTier"), "reliability": c.get("PaymentReliabilityScore"),
+            "preferred_channel": c.get("PreferredChannel"), "language": c.get("Language"), "do_not_dial": True,
+            "aging_bucket": p["AgingBucket"], "approval_required": c.get("ApprovalRequired", "False").lower() == "true",
+            "suggested_next_action": c.get("SuggestedNextAction"), "opted_out": COLLECTION_TOOLS.opted_out(p["CustomerID"]),
+            "as_of": store.as_of}
 
 
 @app.get("/api/collections")
 def collections(filter: str = "overdue", q: str = ""):
-    rows = [receivable_view(p) for p in DATA.t["pending_payments"]]
+    rows = [receivable_view(p) for p in collection_data().pending]
     if filter == "overdue":
         rows = [r for r in rows if r["days_overdue"] > 0]
     elif filter == "high":
@@ -556,19 +619,31 @@ def collections(filter: str = "overdue", q: str = ""):
     if q:
         rows = [r for r in rows if q.lower() in (r["customer_name"] + r["shop_name"] + r["invoice_id"]).lower()]
     rows.sort(key=lambda r: (-r["days_overdue"], -r["amount"]))
-    total = sum(r["amount"] for r in rows)
-    return {"meta": DATA.meta(), "total": round(total, 2), "total_display": inr(total), "count": len(rows), "items": rows}
+    total = float(sum((money(r["amount"]) for r in rows), money(0)))
+    return {"meta": COLLECTIONS.meta(), "total": total, "total_display": inr(total), "count": len(rows), "items": rows}
+
+
+@app.get("/api/collections/summary")
+def collection_summary():
+    store = collection_data()
+    return {"meta": store.meta(), "aging": store.t["aging_summary"],
+            "policy": store.t["collection_policy"], "reminder_templates": store.t["reminder_templates"],
+            "validation": store.report, "policy_note": "Reference only. No automatic fees/legal action/payment links. Customer requests require owner review."}
 
 
 @app.get("/api/collections/{invoice_id}")
 def collection(invoice_id: str):
-    p = next((x for x in DATA.t["pending_payments"] if x["InvoiceID"] == invoice_id), None)
+    store = collection_data()
+    p = store.invoices.get(invoice_id)
     if not p:
-        raise HTTPException(404, "Pending invoice not found")
+        raise HTTPException(404, "Invoice not found")
     return {**receivable_view(p),
-            "risk_profile": DATA.risk.get(p["CustomerID"]),
-            "interactions": sorted([i for i in DATA.t["collections_interactions"] if i["InvoiceID"] == invoice_id],
-                                   key=lambda x: x["Date"], reverse=True),
+            "meta": store.meta(), "status": p["Status"], "receivable": p,
+            "risk_profile": store.risk.get(p["CustomerID"]),
+            "interactions": sorted(store.related("collections_interactions", invoice_id), key=lambda x: x["Date"], reverse=True),
+            "payments": store.related("payments_received", invoice_id), "promises": store.related("payment_promises", invoice_id),
+            "historical_call_logs": store.related("ai_call_logs", invoice_id), "policy": store.policy(p),
+            "outcomes": [r for r in jload("collection_outcomes.json", []) if r["invoice_id"] == invoice_id],
             "calls": [c for c in calls_list() if c.get("target", {}).get("invoice_id") == invoice_id]}
 
 
@@ -634,7 +709,7 @@ def decide(action_id: str, body: DecisionIn):
     return next(a for a in approvals_list() if a["ActionID"] == action_id)
 
 
-# ---- calls (Bolna: Meera / Aarav / Priya) -----------------------------------------
+# ---- calls (Collections: ElevenLabs; Supplier/Ledger: Bolna) ----------------------
 E164 = re.compile(r"^\+[1-9]\d{9,14}$")
 
 
@@ -650,13 +725,17 @@ class CallIn(BaseModel):
 
 def build_call(body: CallIn):
     if body.purpose == "COLLECTION":
-        p = next((x for x in DATA.t["pending_payments"] if x["InvoiceID"] == body.target_id), None)
+        p = collection_data().invoices.get(body.target_id)
         if not p:
             raise HTTPException(404, "Invoice not found")
+        if money(p["AmountOutstanding"]) <= 0:
+            raise HTTPException(409, "Invoice has no pending balance in the supplied snapshot")
         rv = receivable_view(p)
-        return ({"customer_name": rv["customer_name"], "shop_name": rv["shop_name"], "invoice_number": rv["invoice_id"],
-                 "amount_due": f"{rv['amount']:.2f}", "due_date": rv["due_date"], "days_overdue": str(rv["days_overdue"]),
-                 "part_payment_allowed": "yes"},
+        if not rv["customer_name"]:
+            raise HTTPException(409, "Intended contact name is missing; cannot use the configured opening")
+        return ({"contact_name": rv["customer_name"], "customer_id": rv["customer_id"], "invoice_id": rv["invoice_id"],
+                 "language": body.language or rv.get("language") or "Hindi", "snapshot_as_of": COLLECTIONS.as_of,
+                 "data_mode": "supplied_demo_snapshot"},
                 {"invoice_id": rv["invoice_id"], "customer_id": rv["customer_id"], "name": rv["customer_name"],
                  "label": f"{rv['shop_name']} · {inr(rv['amount'])}"})
     if body.purpose == "SUPPLIER":
@@ -703,9 +782,20 @@ def save_call(call):
 @app.post("/api/calls/preview")
 def call_preview(body: CallIn):
     user_data, target = build_call(body)
-    a = BOLNA_AGENTS[body.purpose]
-    return {"agent": f"{a['name']} ({a['role']})", "user_data": user_data, "target": target,
-            "warning": "Dataset phone numbers are synthetic and are never dialled. Enter a number you own."}
+    a = COLLECTION_AGENT if body.purpose == "COLLECTION" else BOLNA_AGENTS[body.purpose]
+    provider = "elevenlabs" if body.purpose == "COLLECTION" else "bolna"
+    blocked = EL_COLLECTION.blockers(collection_config()) if provider == "elevenlabs" else []
+    opted = provider == "elevenlabs" and COLLECTION_TOOLS.opted_out(target["customer_id"])
+    connectivity = None
+    if provider == "elevenlabs" and not blocked and not opted:
+        connectivity = collection_connectivity()
+        if not connectivity["available"]:
+            blocked.append(connectivity["reason"])
+    return {"agent": f"{a['name']} ({a['role']})", "provider": provider, "user_data": user_data, "target": target,
+            "config_blockers": blocked, "can_call": not blocked and not opted,
+            "tool_connectivity": connectivity,
+            "warning": "Dataset phones are synthetic and blocked. Use your own consenting test number. Collections uses a historical demo snapshot, not current verified debt."
+                       + (" Configuration required: " + "; ".join(blocked) if blocked else "") + (" Customer opted out." if opted else "")}
 
 
 @app.post("/api/calls")
@@ -715,19 +805,41 @@ def make_call(body: CallIn):
     phone = re.sub(r"[^\d+]", "", body.phone)
     if not E164.match(phone):
         raise HTTPException(400, "Phone must be E.164, e.g. +919876543210")
-    dataset_phones = {c["Phone"] for c in DATA.t["customers"]} | {s["Phone"] for s in DATA.t["suppliers"]}
+    dataset_phones = {normalize_phone(c["Phone"]) for c in DATA.t["customers"]} | {normalize_phone(s["Phone"]) for s in DATA.t["suppliers"]} | COLLECTIONS.dataset_phones
     if phone in dataset_phones:
         raise HTTPException(400, "This number is from the demo dataset and is blocked (do-not-dial).")
+    user_data, target = build_call(body)
+    if body.purpose == "COLLECTION":
+        if COLLECTION_TOOLS.opted_out(target["customer_id"], phone):
+            raise HTTPException(409, "Customer/recipient opted out; no further Collection calls")
+        cfg = collection_config()
+        missing = EL_COLLECTION.blockers(cfg)
+        if missing:
+            raise HTTPException(503, "ElevenLabs Collections not ready: " + "; ".join(missing))
+        connectivity = collection_connectivity()
+        if not connectivity["available"]:
+            raise HTTPException(503, "Collection call not submitted: " + connectivity["reason"] + ". Restore the HTTPS gateway before retrying.")
+        call = {"id": uuid.uuid4().hex[:12], "purpose": body.purpose, "provider": "elevenlabs",
+                "agent": COLLECTION_AGENT["name"], "agent_role": COLLECTION_AGENT["role"], "agent_id": COLLECTION_AGENT["id"],
+                "phone": phone, "target": target, "user_data": user_data, "status": "SUBMITTING",
+                "created_at": datetime.now().isoformat(timespec="seconds"), "execution_id": None,
+                "conversation_id": None, "twilio_call_sid": None, "transcript": None, "extracted_data": None,
+                "recording_url": None, "error": None, "raw_status": None, "collection_meta": COLLECTIONS.meta()}
+        token = COLLECTION_TOOLS.session(call)
+        save_call(call)
+        EL_COLLECTION.submit(call, cfg, {**user_data, "secret__collection_tool_token": token})
+        save_call(call)
+        return call
     key, agent = CFG("BOLNA_API_KEY"), BOLNA_AGENTS.get(body.purpose)
     if not key or not agent or not agent["id"]:
         raise HTTPException(503, "Bolna not configured for this agent")
-    user_data, target = build_call(body)
     payload = {"agent_id": agent["id"], "recipient_phone_number": phone, "user_data": user_data}
     if CFG("BOLNA_FROM_PHONE_NUMBER"):
         payload["from_phone_number"] = CFG("BOLNA_FROM_PHONE_NUMBER")
     if body.language:
         payload["agent_data"] = {"language": body.language}
     call = {"id": uuid.uuid4().hex[:12], "purpose": body.purpose, "agent": agent["name"], "agent_role": agent["role"],
+            "provider": "bolna", "agent_id": agent["id"],
             "phone": phone, "target": target, "user_data": user_data, "status": "SUBMITTING",
             "created_at": datetime.now().isoformat(timespec="seconds"), "execution_id": None,
             "transcript": None, "extracted_data": None, "recording_url": None, "error": None, "raw_status": None}
@@ -751,6 +863,11 @@ STATUS_MAP = {"queued": "QUEUED", "scheduled": "QUEUED", "initiated": "RINGING",
 
 
 def refresh_call(call):
+    if call.get("provider") == "elevenlabs":
+        EL_COLLECTION.refresh(call, CFG)
+        save_call(call)
+        return call
+    # Records without provider were created before migration and remain Bolna.
     if not call.get("execution_id") or call["status"] in ("COMPLETED", "NO_ANSWER", "BUSY", "FAILED"):
         return call
     try:
@@ -772,7 +889,7 @@ def refresh_call(call):
 
 @app.get("/api/calls")
 def get_calls(agent: Optional[str] = None):
-    calls = [refresh_call(c) for c in calls_list()]
+    calls = [call_view(refresh_call(c)) for c in calls_list()]
     return [c for c in calls if not agent or c["purpose"] == agent]
 
 
@@ -781,7 +898,7 @@ def get_call(cid: str):
     c = next((x for x in calls_list() if x["id"] == cid), None)
     if not c:
         raise HTTPException(404, "Call not found")
-    return refresh_call(c)
+    return call_view(refresh_call(c))
 
 
 @app.post("/api/webhooks/bolna")
@@ -789,7 +906,7 @@ async def bolna_webhook(req: Request):
     ev = await req.json()
     exid = ev.get("id") or ev.get("execution_id")
     for c in calls_list():
-        if c.get("execution_id") == exid:
+        if exid and c.get("provider", "bolna") == "bolna" and c.get("execution_id") == exid:
             raw = (ev.get("status") or "").lower()
             c.update(raw_status=raw, status=STATUS_MAP.get(raw, c["status"]),
                      transcript=ev.get("transcript") or c.get("transcript"),
@@ -826,7 +943,7 @@ def advisor_context():
     return {"text": (
         f"Business data ({db['meta']['source']}, sales period {db['period']['from']} to {db['period']['to']}): "
         f"revenue {k['revenue']['display']}, gross profit {k['gross_profit']['display']}, "
-        f"pending collections {k['pending']['display']} across {k['pending']['count']} invoices, "
+        f"pending collections {k['pending']['display']} across {k['pending']['count']} invoices from a separate supplied demo snapshot as of {COLLECTIONS.as_of}, not today's debt, "
         f"{k['low_stock']['display']} low-stock products, {db['pending_approvals']} actions awaiting approval. "
         "Top overdue: " + "; ".join(f"{r['shop_name']} {inr(r['amount'])} {r['days_overdue']} days" for r in top) + ".")}
 
@@ -900,7 +1017,7 @@ def advisor_chat(body: ChatIn):
         trace.append({"agent": "Collection Agent", "detail": f"{col['count']} overdue invoices"})
         text = (f"{col['count']} invoices are overdue, totalling {col['total_display']}. Most urgent: " +
                 "; ".join(f"{r['shop_name']} {inr(r['amount'])} ({r['days_overdue']} days)" for r in top) +
-                ". Meera can call a customer after you confirm.")
+                f". Source: supplied demo collection snapshot as of {COLLECTIONS.as_of}; not current debt. Kartikey uses ElevenLabs–Twilio for consenting test calls after configuration and confirmation.")
         return {"agent": "collection", "text": text, "data": {"items": top}, "trace": trace}
     if re.search(r"ledger|khata|entries|expense|hisab", ml):
         lg = ledger(limit=5)

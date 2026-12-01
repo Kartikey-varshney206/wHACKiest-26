@@ -22,10 +22,10 @@ It can also place real AI voice calls to collect dues, follow up with suppliers,
 | **Price Advisor** | Searches the web for competitor prices of your product, extracts only prices actually present in the results, and compares them with your price (min / avg / max, % gap, sources linked). | Anakin |
 | **Growth Simulator** | What-if on your real sales: change price by ±x% (all products or one category) and see the estimated revenue, gross-profit and margin impact. Elasticity is derived from your own price-change history; results are always labelled as estimates and list their assumptions. | Business data (Databricks / aligned dataset) |
 | **Supplier Intelligence: Aarav** | Supplier list, reliability, spend, purchase orders, low-stock items and interaction history. "Call via Aarav" places a PO follow-up call. | Bolna voice agent |
-| **Collection Agent: Meera** | Overdue invoices ranked by risk, with customer risk profile and follow-up history. "Call via Meera" places a payment follow-up call and tracks the outcome. | Bolna voice agent |
+| **Collection Agent: Kartikey** | Supplied Collection snapshot, risk, promises and histories. Calls record customer reports; no payment/settlement is automatically verified or approved. | ElevenLabs native Twilio integration |
 | **Ledger Agent: Priya** | Books summary (sales, purchases, expenses, net) and pending entries. "Ask Priya to call me" has Priya call the owner to update the books. | Bolna voice agent |
 
-There is also an **Approvals** queue (actions proposed by agents that need the owner's OK) and a **Calls** centre that tracks every Bolna call until it completes and shows the transcript.
+There is also an **Approvals** queue (actions proposed by agents that need the owner's OK) and a **Calls** centre that polls ElevenLabs or Bolna according to the saved provider. Legacy Bolna Collection records retain Bolna polling. See [Collection migration and setup](docs/collection-migration.md) and the [reviewed Kartikey prompt](docs/collection-agent-system-prompt.md). The provider migration is implemented locally; live Collection calling remains blocked until credentials, an imported Twilio phone ID and the authenticated server tools are configured.
 
 **Merchant AI Box**, a separate Raspberry Pi 4 voice device, is planned as another interface to the same backend and agents. It is not part of this repository yet.
 
@@ -63,10 +63,16 @@ app/                         Android app (com.vyapaar.ai)
     voice/ElevenLabsVoice.kt ElevenLabs WebSocket client (AudioRecord / AudioTrack)
 backend/
   app/main.py                FastAPI app: all endpoints + agent router
+  app/collection_data.py     Read-only Collection Markdown repository + validation
+  app/collection_tools.py    Authenticated call-scoped context/outcome tools
+  app/elevenlabs_collection.py ElevenLabs native Twilio submission + polling
+  scripts/import_collection_snapshot.py  Byte-preserving Collection import
+  tests/                     Mocked-provider regression tests
   scripts/align_dataset.py   Date alignment of the demo dataset
   .env.example               Configuration template (copy to .env)
 datasets/                    Original demo CSVs + README (schema)
   aligned/                   Date-aligned copy used by the backend (+ alignment_log.json)
+  collections/               Owner-supplied snapshot (local; excluded from Git)
 docs/                        Build checklist, UI reference
 implementation-plan.md       Full design / plan
 README-TESTING.md            Quick test guide for the debug APK
@@ -92,15 +98,17 @@ On Windows you can double-click `backend/run_backend.bat`. Check http://localhos
 | Variable | Needed for |
 |---|---|
 | `ANAKIN_API_KEY` | Price Advisor |
-| `BOLNA_API_KEY`, `BOLNA_AGENT_MEERA_COLLECTIONS`, `BOLNA_AGENT_AARAV_SUPPLIER`, `BOLNA_AGENT_PRIYA_LEDGER` | Voice calls |
+| `BOLNA_API_KEY`, `BOLNA_AGENT_AARAV_SUPPLIER`, `BOLNA_AGENT_PRIYA_LEDGER` | Supplier / Ledger voice calls |
 | `BOLNA_FROM_PHONE_NUMBER` | Caller ID (a number bought or connected in your Bolna account) |
 | `DEFAULT_TEST_PHONE` | Number pre-filled in the call sheet |
 | `ELEVENLABS_AGENT_ID` | AI Advisor voice |
-| `ELEVENLABS_API_KEY` | Optional; only needed for private agents (signed URL) |
+| `ELEVENLABS_API_KEY` | Boss signed URL; fallback key for Collection API |
+| `ELEVENLABS_COLLECTION_AGENT_ID`, `ELEVENLABS_COLLECTION_API_KEY`, `ELEVENLABS_COLLECTION_PHONE_NUMBER_ID` | Separate Collection agent/key/imported Twilio number ID |
+| `COLLECTION_TOOL_API_KEY`, `COLLECTION_TOOLS_PUBLIC_URL`, `ELEVENLABS_COLLECTION_TOOLS_READY` | Authenticated Collection tools and readiness gate |
 | `DATABRICKS_HOST`, `DATABRICKS_TOKEN`, `DATABRICKS_WAREHOUSE_ID`, `DATABRICKS_CATALOG`, `DATABRICKS_SCHEMA` | Live data from Databricks |
 | `BACKEND_PUBLIC_URL` | Optional; Bolna webhook (e.g. an ngrok URL) |
 
-If the Databricks variables are not set, the backend serves the date-aligned demo dataset in `datasets/aligned/`. `/api/health` and the app's Profile screen always show which source is in use.
+If Databricks is not configured, non-Collection data uses `datasets/aligned/`. Collections uses the separate supplied historical snapshot in `datasets/collections/snapshot-2025-06-01/`. Import the owner's ten Markdown files using `python backend/scripts/import_collection_snapshot.py --source "path/to/collections_agent"` from the repository root. Those files are not published to Git by default; missing Collection data fails explicitly instead of reverting to old receivables. Health/Profile report configuration presence, not verified live connectivity.
 
 ### 2. Android app
 
@@ -133,10 +141,11 @@ You can change the URL later under Profile. The default is set in `app/build.gra
 | `POST /api/price-advisor/research`, `GET /api/price-advisor/history` | Anakin competitor-price research |
 | `GET /api/growth/baseline`, `POST /api/growth/simulate` | What-if simulation |
 | `GET /api/suppliers`, `/api/suppliers/{id}` | Supplier intelligence |
-| `GET /api/collections`, `/api/collections/{invoice}` | Receivables and risk |
+| `GET /api/collections`, `/api/collections/{invoice}`, `/api/collections/summary` | New snapshot, histories, aging, policy/templates and validation |
+| `POST /api/collection-tools/get_collection_context`, `/api/collection-tools/record_collection_outcome` | Authenticated call-scoped tools; reports do not change financial records |
 | `GET /api/ledger` | Books summary and pending entries |
 | `GET /api/approvals`, `POST /api/approvals/{id}` | Agent action approvals |
-| `POST /api/calls/preview`, `POST /api/calls`, `GET /api/calls[/{id}]` | Bolna calls (explicit confirm) and status |
+| `POST /api/calls/preview`, `POST /api/calls`, `GET /api/calls[/{id}]` | Provider-specific calls (explicit confirm) and status |
 | `POST /api/webhooks/bolna` | Bolna status webhook |
 | `GET /api/advisor/session`, `GET /api/advisor/context`, `POST /api/advisor/chat` | Boss Agent voice session, briefing and text router |
 
@@ -148,10 +157,14 @@ You can change the URL later under Profile. The default is set in `app/build.gra
 
 All customer and supplier phone numbers in the dataset are synthetic, and the backend refuses to dial them.
 
+Collections now uses ten different supplied Markdown datasets with an unchanged **2025-06-01** snapshot: 250 pending invoices, 144 overdue, total outstanding ₹4,33,16,203.22. Generated payments/call logs and later follow-ups are explicitly labelled, not treated as current live financial records. Dashboard and Boss Collection figures share this source; sales and ledger retain their original source. See `docs/collection-data-validation.json` for schema, origins, hashes and validation results.
+
 ## Status and known limitations
 
 - **Databricks:** live mode needs a personal access token (`dapi…`), a SQL warehouse ID and a schema. Until then, the aligned dataset is used.
 - **Bolna:** calls need a phone number on the Bolna account. The call status is polled; the webhook needs a public URL.
+- **Collections:** ElevenLabs adapter and tools are locally implemented and mocked-provider tested. No live call or saved agent prompt has been tested. A valid key, imported Twilio phone ID and authenticated HTTPS tool setup are still required.
+- **Public exposure:** do not expose the whole dummy-login API. Deploy only `app.main:collection_tool_app` for the authenticated Collection tools; see the migration guide. JSON state is development-only, not transactional production storage.
 - **Login:** demo only (hackathon scope); there is no real authentication.
 - **AI Advisor chat:** the text router is rule-based (keyword intent → agent). Voice uses the ElevenLabs agent with a live business briefing.
 

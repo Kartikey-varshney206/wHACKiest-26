@@ -28,9 +28,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import com.vyapaar.ai.LocalContainer
 import com.vyapaar.ai.R0
@@ -41,6 +44,8 @@ import com.vyapaar.ai.goTab
 import com.vyapaar.ai.ui.components.*
 import com.vyapaar.ai.ui.theme.V
 import com.vyapaar.ai.voice.ElevenLabsVoice
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 data class ChatMsg(val fromUser: Boolean, val text: String, val agent: String? = null, val trace: List<TraceItem> = emptyList())
@@ -51,6 +56,9 @@ class AdvisorViewModel(private val c: AppContainer, app: Application) : ViewMode
     var messages by mutableStateOf(listOf(ChatMsg(false, "Namaste! I'm your Vyapaar AI Advisor. Ask about sales, prices, suppliers, dues, ledger or approvals — or tap the mic to talk.", "advisor")))
     var thinking by mutableStateOf(false)
     var voiceError by mutableStateOf<String?>(null)
+    var voiceStarting by mutableStateOf(false)
+        private set
+    private var voiceJob: Job? = null
 
     fun send(text: String = input) {
         val t = text.trim(); if (t.isBlank() || thinking) return
@@ -63,14 +71,22 @@ class AdvisorViewModel(private val c: AppContainer, app: Application) : ViewMode
         }
     }
 
-    fun startVoice() = viewModelScope.launch {
-        voiceError = null
-        val s = c.repo.call { advisorSession() }.getOrElse { voiceError = it.message; return@launch }
-        val ctx = c.repo.call { advisorContext() }.getOrNull()?.text
-        voice.start(s.wsUrl, ctx)
+    fun startVoice() {
+        if (voiceStarting || voice.status.value !in setOf(ElevenLabsVoice.Status.IDLE, ElevenLabsVoice.Status.ERROR)) return
+        voiceError = null; voiceStarting = true
+        voiceJob = viewModelScope.launch {
+            try {
+                val s = c.repo.call { advisorSession() }.getOrElse { voiceError = it.message; return@launch }
+                val ctx = c.repo.call { advisorContext() }.getOrNull()?.text
+                ensureActive()
+                voice.start(s.wsUrl, ctx)
+            } finally { voiceStarting = false }
+        }
     }
 
-    override fun onCleared() { voice.stop() }
+    fun stopVoice() { voiceJob?.cancel(); voiceJob = null; voiceStarting = false; voice.stop() }
+
+    override fun onCleared() { stopVoice() }
 }
 
 private val suggestions = listOf("How are sales this week?", "Simulate a 10% price increase", "Competitor price for Tata Tea", "Which customers owe the most?", "Low stock suppliers", "Ledger status", "Pending approvals")
@@ -89,12 +105,12 @@ fun AdvisorScreen(nav: NavHostController) {
         if (ok) vm.startVoice() else vm.voiceError = "Microphone permission is needed for voice."
     }
     fun toggleVoice() {
-        if (vStatus == ElevenLabsVoice.Status.IDLE || vStatus == ElevenLabsVoice.Status.ERROR) {
+        if (!vm.voiceStarting && (vStatus == ElevenLabsVoice.Status.IDLE || vStatus == ElevenLabsVoice.Status.ERROR)) {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startVoice()
             else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        } else vm.voice.stop()
+        } else vm.stopVoice()
     }
-    DisposableEffect(Unit) { onDispose { } }
+    ManageVoiceLifecycle(vm)
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(V.Forest).statusBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -113,7 +129,7 @@ fun AdvisorScreen(nav: NavHostController) {
             }
         }
         Sheet {
-            if (!voiceMode) ChatPane(vm, nav) else VoicePane(vStatus, vLines, vErr ?: vm.voiceError, ::toggleVoice, vm.voice)
+            if (!voiceMode) ChatPane(vm, nav) else VoicePane(if (vm.voiceStarting) ElevenLabsVoice.Status.CONNECTING else vStatus, vLines, vErr ?: vm.voiceError, ::toggleVoice, vm.voice)
         }
     }
 }
@@ -206,60 +222,15 @@ private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
     return this.then(Modifier.clickable(interactionSource = src, indication = null, onClick = onClick))
 }
 
-// ===================== Profile =====================
 @Composable
-fun ProfileScreen(nav: NavHostController, onLogout: () -> Unit) {
-    val c = LocalContainer.current
-    val user by c.session.user.collectAsState()
-    val vm = rememberLoader("health") { call { health() } }
-    val st by vm.state.collectAsState()
-    var server by remember { mutableStateOf(c.session.baseUrl) }
-    var phone by remember { mutableStateOf(c.session.testPhone) }
-    Column(Modifier.fillMaxSize()) {
-        AppHeader(initials(user?.name), onSearch = { nav.goTab(R0.ADVISOR) }, onBell = { nav.navigate(R0.APPROVALS) }, onAvatar = {}, bellDot = false)
-        Sheet {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Profile", style = MaterialTheme.typography.headlineMedium)
-                VCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(V.Lime), contentAlignment = Alignment.Center) { Text(initials(user?.name), style = MaterialTheme.typography.titleLarge) }
-                        Spacer(Modifier.width(12.dp))
-                        Column { Text(user?.name ?: "", style = MaterialTheme.typography.titleMedium); Text(user?.email ?: "", style = MaterialTheme.typography.bodySmall); Text(user?.businessName ?: "", style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
-                VCard {
-                    Text("Connection", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(server, { server = it }, label = { Text("Backend URL") }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(phone, { phone = it }, label = { Text("Default number for test calls") }, singleLine = true, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                    Spacer(Modifier.height(8.dp))
-                    PillButton("Save & test", Icons.Filled.Sync) { c.session.baseUrl = server; c.session.testPhone = phone.replace(" ", ""); server = c.session.baseUrl; vm.load() }
-                }
-                VCard {
-                    Text("Data & integrations", style = MaterialTheme.typography.titleMedium)
-                    when (val s = st) {
-                        UiState.Loading -> LoadingBox()
-                        is UiState.Error -> Text(s.message, style = MaterialTheme.typography.bodyMedium.copy(color = V.NegText))
-                        is UiState.Success -> {
-                            KeyValue("Data source", s.data.source)
-                            Text(s.data.sourceDetail, style = MaterialTheme.typography.bodySmall)
-                            s.data.integrations?.forEach { (k, v) -> KeyValue(k.replace('_', ' '), v.toString()) }
-                        }
-                    }
-                }
-                VCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBadge(Icons.Filled.Speaker, V.Teal, V.TealBg, 36.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("Merchant AI Box", style = MaterialTheme.typography.titleMedium)
-                            Text("Separate Raspberry Pi 4 voice device that talks to the same Vyapaar AI backend and agents.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-                OutlinedButton(onClick = onLogout, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Icon(Icons.Filled.Logout, null, tint = V.NegText); Spacer(Modifier.width(8.dp)); Text("Log out", color = V.NegText)
-                }
-            }
+internal fun ManageVoiceLifecycle(vm: AdvisorViewModel) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, vm) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stopVoice() }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            vm.stopVoice()
         }
     }
 }

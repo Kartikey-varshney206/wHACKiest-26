@@ -18,9 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.vyapaar.ai.LocalContainer
 import com.vyapaar.ai.R0
@@ -48,6 +50,9 @@ private fun bucket(series: List<SeriesPoint>, max: Int = 7): List<Triple<String,
 fun DashboardScreen(nav: NavHostController) {
     val c = LocalContainer.current
     val user by c.session.user.collectAsState()
+    val application = LocalContext.current.applicationContext as android.app.Application
+    val voiceVm: AdvisorViewModel = viewModel(key = "home-boss-voice") { AdvisorViewModel(c, application) }
+    ManageVoiceLifecycle(voiceVm)
     var period by rememberSaveable { mutableStateOf("all") }
     val vm = rememberLoader("dash-$period") { call { dashboard(period) } }
     val state by vm.state.collectAsState()
@@ -63,8 +68,11 @@ fun DashboardScreen(nav: NavHostController) {
                         Text("Dashboard", style = MaterialTheme.typography.headlineMedium)
                         Text("Namaste, ${user?.name?.substringBefore(" ") ?: ""}", style = MaterialTheme.typography.bodySmall)
                     }
-                    PillButton("Ask AI", Icons.Filled.AutoAwesome) { nav.goTab(R0.ADVISOR) }
+                    HomeVoiceButton(voiceVm)
+                    Spacer(Modifier.width(8.dp))
+                    OutlinePill("Ask AI") { nav.goTab(R0.ADVISOR) }
                 }
+                HomeVoicePanel(voiceVm)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("all" to "All period", "weekly" to "Last 7 days", "daily" to "Last day").forEach { (k, l) ->
                         OutlinePill(l, selected = period == k) { period = k }
@@ -112,6 +120,7 @@ private fun DashboardBody(d: Dashboard, nav: NavHostController, period: String) 
             } else EmptyBox(if (period == "all") "No sales in this period" else "Only ${d.series.size} sale day in this window — switch to All period")
         }
     }
+    MarketPulse()
     SectionTitle("Agents", "See all") { nav.goTab(R0.AGENTS) }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         d.agents.forEach { a ->
@@ -156,6 +165,7 @@ private fun DashboardBody(d: Dashboard, nav: NavHostController, period: String) 
         }
     }
     SourceNote("Source: ${d.meta.source} · as of ${d.meta.asOf}. ${d.meta.note}")
+    d.collectionMeta?.let { SourceNote("Collections uses a separate snapshot: ${it.asOf}. ${it.note}") }
 }
 
 fun agentRoute(key: String) = when (key) {
@@ -178,7 +188,7 @@ private val agentInfos = listOf(
     AgentInfo("price", "Price Advisor", "Market research", "Anakin web search", "Finds live competitor prices for your products and compares them with yours."),
     AgentInfo("growth", "Growth Simulator", "What-if", "Business data", "Simulate price changes and see the estimated impact on revenue and gross profit."),
     AgentInfo("supplier", "Supplier Intelligence", "Aarav", "Bolna voice call", "Supplier records, purchase orders, low stock — and PO follow-up calls by Aarav."),
-    AgentInfo("collection", "Collection Agent", "Meera", "Bolna voice call", "Overdue invoices by risk — Meera calls to collect and records the commitment."),
+    AgentInfo("collection", "Collection Agent", "Kartikey", "ElevenLabs–Twilio", "Supplied receivables, promises and histories. Kartikey records customer reports; payment verification and settlement approval stay with the owner."),
     AgentInfo("ledger", "Ledger Agent", "Priya", "Bolna voice call", "Ledger summary and pending entries — Priya calls you to update the books."),
 )
 

@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import com.vyapaar.ai.BuildConfig
 import com.vyapaar.ai.data.model.*
 import com.vyapaar.ai.data.remote.VyapaarApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
@@ -78,6 +79,8 @@ class VyapaarRepository(private val session: SessionStore) {
 
     suspend fun <T> call(block: suspend VyapaarApi.() -> T): Result<T> = try {
         Result.success(api.block())
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: HttpException) {
         val body = e.response()?.errorBody()?.string()
         val detail = runCatching { JsonParser.parseString(body).asJsonObject.get("detail").asString }.getOrNull()

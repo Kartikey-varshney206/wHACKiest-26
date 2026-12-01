@@ -17,6 +17,9 @@ interface VyapaarApi {
     @POST("api/price-advisor/research") suspend fun research(@Body body: ResearchRequest): Research
     @GET("api/price-advisor/history") suspend fun researchHistory(): List<Research>
 
+    @GET("api/market-watch") suspend fun marketWatch(): MarketWatch
+    @POST("api/market-watch/refresh") suspend fun refreshMarket(@Body body: ResearchRequest): MarketJob
+
     @GET("api/growth/baseline") suspend fun baseline(@Query("category_id") categoryId: String?): Baseline
     @POST("api/growth/simulate") suspend fun simulate(@Body body: SimRequest): Simulation
 

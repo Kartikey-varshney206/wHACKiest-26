@@ -2,6 +2,7 @@ package com.vyapaar.ai.ui.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,11 +25,13 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.vyapaar.ai.R
 import com.vyapaar.ai.ui.theme.V
 import java.text.NumberFormat
 import java.util.Locale
@@ -161,13 +164,18 @@ fun OutlinePill(text: String, selected: Boolean = false, trailing: ImageVector? 
 
 // ---------- header (reference: dark green bar with lime logo, pill search, bell, avatar)
 @Composable
+fun BusinessMark(size: Dp = 46.dp) {
+    Image(painterResource(R.drawable.vyapaar_brand), "Vyapaar AI business logo", Modifier.size(size))
+}
+
+@Composable
 fun AppHeader(initials: String, onSearch: () -> Unit, onBell: () -> Unit, onAvatar: () -> Unit, bellDot: Boolean) {
     Row(
         Modifier.fillMaxWidth().background(V.Forest).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(V.Lime), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Spa, "Vyapaar AI", tint = V.Forest, modifier = Modifier.size(24.dp))
+            BusinessMark()
         }
         Spacer(Modifier.weight(1f))
         Row(
@@ -314,7 +322,8 @@ data class NavItem(val route: String, val label: String, val icon: ImageVector)
 @Composable
 fun PillBottomNav(items: List<NavItem>, current: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.navigationBarsPadding().padding(bottom = 10.dp).clip(RoundedCornerShape(50)).background(V.Forest).padding(6.dp),
+        modifier.navigationBarsPadding().padding(bottom = 10.dp).clip(RoundedCornerShape(50)).background(V.Card)
+            .border(1.dp, V.Line, RoundedCornerShape(50)).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
@@ -325,7 +334,7 @@ fun PillBottomNav(items: List<NavItem>, current: String?, onSelect: (String) -> 
                     .animateContentSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(item.icon, item.label, tint = if (sel) V.Forest else Color.White, modifier = Modifier.size(21.dp))
+                Icon(item.icon, item.label, tint = if (sel) V.Primary else V.Muted, modifier = Modifier.size(21.dp))
                 if (sel) { Spacer(Modifier.width(6.dp)); Text(item.label.uppercase(), color = V.Forest, style = MaterialTheme.typography.labelMedium.copy(color = V.Forest, fontWeight = FontWeight.SemiBold)) }
             }
         }

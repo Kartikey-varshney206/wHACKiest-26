@@ -34,3 +34,19 @@ __pycache__/
 # Kotlin / local scratch
 .kotlin/
 docs/dev-notes.md
+
+# Owner-supplied collection snapshot stays local unless publication is requested
+datasets/collections/
+VyapaarAI-debug.zip
+
+# Portable, downloaded development tunnel binary
+backend/tools/cloudflared.exe
+
+# Local task metadata and private diagnostic exports (not application source)
+.manus/
+docs/ui-smoke/
+docs/collection-agent-audit-output.txt
+docs/collection-live-agent-audit.json
+docs/collection-provider-check.json
+docs/collection-runtime-check.json
+docs/collection-repair-verification.json
