@@ -68,7 +68,14 @@ class CallSheetViewModel(private val c: AppContainer, val t: CallTarget) : ViewM
         c.session.testPhone = phone.replace(" ", "")
         viewModelScope.launch {
             c.repo.call { call(req(true).copy(phone = phone.replace(" ", ""))) }
-                .onSuccess { placing = false; if (it.status == "FAILED") error = "${it.provider ?: "Call provider"}: ${it.error}" else onPlaced(it) }
+                .onSuccess {
+                    placing = false
+                    if (it.status == "FAILED") error = "${it.provider ?: "Call provider"}: ${it.error}"
+                    else {
+                        com.vyapaar.ai.excel.ExcelSyncService.track(c.appContext, it.id)
+                        onPlaced(it)
+                    }
+                }
                 .onFailure { placing = false; error = it.message }
         }
     }

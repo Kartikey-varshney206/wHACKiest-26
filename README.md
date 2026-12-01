@@ -14,9 +14,11 @@ It can also place real AI voice calls to collect dues, follow up with suppliers,
 
 ---
 
-## Current Android release — v1.3
+## Current Android release — v1.4
 
-Download the debug APK from [v1.3 splash and Ledger release](https://github.com/Kartikey-varshney206/Manus-AI/releases/tag/v1.3-splash-ledger). This update restores the original deep greens, keeps the white/mint floating navbar slightly darker, adds a native animated-logo launch screen, and saves explicit Boss voice/chat or completed Priya user statements as **Ledger New entries — Needs review**. Notes are separate from original financial records and do not change verified balances. See the [release/testing guide](docs/splash-ledger-release-guide.md).
+The native Excel update adds **Home → Excel Files**, separate collection promises/installments, supplier quotes and cached Anakin prices, automatic after-call backend updates and hash-verified phone downloads with offline Open/Share/Save-copy access. Android 10+ maintains copies in Downloads/VyapaarAI. The original greens, white/mint navbar, animated splash and Ledger notes remain. See the [v1.4 Excel release guide](docs/live-excel-release-guide.md); the previous APK remains at [v1.3 splash and Ledger release](https://github.com/Kartikey-varshney206/Manus-AI/releases/tag/v1.3-splash-ledger).
+
+Updates depend on the backend staying online, provider transcripts becoming available and phone connectivity. Reports record promises and quoted rates, not verified payment receipts or approved cost changes. Original datasets and Databricks are not overwritten, and no paid Anakin refresh or outbound call is triggered by opening Excel.
 
 The pre-change source and v1.2 APK were backed up first at commit `ad345e757d596446dbef264560f8b6d6879056de` and [release v1.2](https://github.com/Kartikey-varshney206/Manus-AI/releases/tag/v1.2-home-voice-market). Credentials and private runtime records are excluded from Git.
 

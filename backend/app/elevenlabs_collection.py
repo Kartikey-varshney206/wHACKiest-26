@@ -53,9 +53,9 @@ def submit(call, cfg, dynamic_variables):
         call.update(status="SUBMISSION_UNKNOWN", error="ElevenLabs returned an unreadable response. Check provider history before retrying.")
 
 
-def refresh(call, cfg):
+def refresh(call, cfg, force=False):
     cid = call.get("conversation_id") or call.get("execution_id")
-    if not cid or call["status"] in ("COMPLETED", "FAILED", "NO_ANSWER", "BUSY"):
+    if not cid or (not force and call["status"] in ("COMPLETED", "FAILED", "NO_ANSWER", "BUSY")):
         return call
     try:
         r = httpx.get(f"{BASE}/conversations/{cid}", headers={"xi-api-key": key(cfg)}, timeout=20)
@@ -85,6 +85,9 @@ def refresh(call, cfg):
         # string so timestamps and explicit speaker labels survive refresh.
         if isinstance(provider_transcript, list):
             updates["transcript_turns"] = normalize_transcript(provider_transcript)
+            updates["excel_transcript_verified"] = True
+            updates["excel_transcript_source"] = "authenticated-elevenlabs-conversation"
+            updates["excel_transcript_needs_verification"] = False
         call.update(**updates)
         if metadata.get("error"):
             call["error"] = "ElevenLabs conversation error: " + str(metadata["error"].get("reason", "unknown"))

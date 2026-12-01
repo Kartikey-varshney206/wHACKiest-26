@@ -2,7 +2,9 @@
 
 ## Latest native UI build — 1 December 2026
 
-`VyapaarAI-splash-ledger-debug.apk` (version code 4, `1.3-splash-ledger`) is the current build, USB-installed with saved login and backend settings byte-for-byte preserved. It restores the original deep green UI while retaining the white/mint floating navbar with a slightly darker selection, adds a native animated business-logo launch splash, and displays actual user-stated receivable notes under Ledger **New entries / Needs review**. The home Boss microphone, Anakin Market pulse, formatted transcripts, editable Profile and existing call validation remain.
+`VyapaarAI-live-excel-debug.apk` (version code 5, `1.4-live-excel`) adds **Home → Excel Files**, automatically maintained collection/supplier/pricing XLSX reports and offline phone copies. Use the [v1.4 Excel release guide](docs/live-excel-release-guide.md) for usage, update conditions and final verification results. The original green UI, splash and Ledger feature are retained. Earlier build evidence follows below.
+
+`VyapaarAI-splash-ledger-debug.apk` (version code 4, `1.3-splash-ledger`) was the previous build, USB-installed with saved login and backend settings byte-for-byte preserved. It restored the original deep green UI while retaining the white/mint floating navbar with a slightly darker selection, added a native animated business-logo launch splash, and displayed actual user-stated receivable notes under Ledger **New entries / Needs review**. The home Boss microphone, Anakin Market pulse, formatted transcripts, editable Profile and existing call validation remain.
 
 **104 backend tests and 15 native tests passed; the APK build succeeded.** Ledger tests use temporary development fixtures only, verify source replay protection and unchanged book balances, and exclude agent/unknown-speaker text. Real voice audio was not activated by the assistant. See [v1.3 release guide](docs/splash-ledger-release-guide.md) for usage and limits; the older UI/network evidence below describes preceding updates.
 
@@ -24,10 +26,10 @@ Do not start another server if port 8000 is occupied. Check `http://127.0.0.1:80
 
 ## Install and connect
 
-Install `VyapaarAI-splash-ledger-debug.apk`, or use:
+Install `VyapaarAI-live-excel-debug.apk`, or use:
 
 ```powershell
-adb install -r VyapaarAI-splash-ledger-debug.apk
+adb install -r VyapaarAI-live-excel-debug.apk
 ```
 
 Enter any name and email for the hackathon login. **Use the current address printed by the launcher for the network shared with the phone**, then set **Profile -> Backend URL -> Save & test**, or use the login connection field. The installed APK may retain an old default/saved Ethernet URL; do not assume it follows the laptop onto a new subnet. Automatic discovery was not added. The existing app stores the new URL and recreates its Retrofit client when it changes; no APK rebuild is required for this launcher-only update.

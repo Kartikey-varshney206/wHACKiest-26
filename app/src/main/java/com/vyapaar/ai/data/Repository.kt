@@ -95,6 +95,8 @@ class VyapaarRepository(private val session: SessionStore) {
 }
 
 class AppContainer(context: Context) {
+    val appContext = context.applicationContext
     val session = SessionStore(context)
     val repo = VyapaarRepository(session)
+    val excel = com.vyapaar.ai.excel.ExcelFileStore(appContext, repo)
 }

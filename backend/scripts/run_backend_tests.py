@@ -12,18 +12,23 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from app import main
 from app.ledger_entries import LedgerEntries
+from app.excel_exports import ExcelExports
 
 
 def run():
     with tempfile.TemporaryDirectory(prefix="vyapaar-ledger-test-") as folder:
         original = main.LEDGER_ENTRIES
+        original_excel, original_disabled = main.EXCEL_EXPORTS, main.EXCEL_SYNC_DISABLED
         try:
             main.LEDGER_ENTRIES = LedgerEntries(Path(folder) / "development-fixtures.json")
+            main.EXCEL_EXPORTS = ExcelExports(Path(folder) / "excel-fixtures")
+            main.EXCEL_SYNC_DISABLED = True
             suite = unittest.defaultTestLoader.discover(str(BACKEND / "tests"))
             result = unittest.TextTestRunner(verbosity=2).run(suite)
             return 0 if result.wasSuccessful() else 1
         finally:
             main.LEDGER_ENTRIES = original
+            main.EXCEL_EXPORTS, main.EXCEL_SYNC_DISABLED = original_excel, original_disabled
 
 
 if __name__ == "__main__":

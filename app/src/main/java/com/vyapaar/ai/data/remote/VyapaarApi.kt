@@ -41,6 +41,10 @@ interface VyapaarApi {
     @GET("api/calls") suspend fun calls(): List<CallRecord>
     @GET("api/calls/{id}") suspend fun callStatus(@Path("id") id: String): CallRecord
 
+    @GET("api/excel/status") suspend fun excelStatus(): com.vyapaar.ai.excel.ExcelManifest
+    @retrofit2.http.Streaming
+    @GET("api/excel/files/{key}") suspend fun excelFile(@Path("key") key: String): retrofit2.Response<okhttp3.ResponseBody>
+
     @GET("api/advisor/session") suspend fun advisorSession(): AdvisorSession
     @GET("api/advisor/context") suspend fun advisorContext(): AdvisorContext
     @POST("api/advisor/chat") suspend fun chat(@Body body: ChatRequest): ChatResponse

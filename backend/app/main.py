@@ -39,6 +39,8 @@ from .transcripts import call_view
 from .anakin_prices import run_research as run_anakin_research
 from .market_refresh import MarketRefresh
 from .ledger_entries import LedgerEntries
+from .excel_exports import ExcelExports
+from .post_call_sync import PostCallSync
 
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
@@ -46,6 +48,8 @@ ALIGNED = ROOT / "datasets" / "aligned"
 STATE = BACKEND / "state"
 STATE.mkdir(exist_ok=True)
 LEDGER_ENTRIES = LedgerEntries(STATE / "ledger_entries.json")
+EXCEL_EXPORTS = ExcelExports(STATE / "excel_exports")
+EXCEL_SYNC_DISABLED = False
 
 
 # --------------------------------------------------------------------------- config
@@ -178,7 +182,16 @@ def jload(name, default):
 
 
 def jsave(name, obj):
-    (STATE / name).write_text(json.dumps(obj, indent=2), encoding="utf-8")
+    path = STATE / name
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(json.dumps(obj, indent=2), encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    monitor = globals().get("POST_CALL_SYNC")
+    if monitor and name in {"collection_outcomes.json", "research.json"}:
+        monitor.wake()
 
 
 def d(s: str) -> date:
@@ -448,6 +461,54 @@ class ResearchIn(BaseModel):
 
 
 MARKET_WATCH = MarketRefresh(DATA.t["products"], DATA.categories, CFG, run_anakin_research, STATE / "market-watch-cache.json")
+
+
+def sync_excel_exports():
+    # Only reports change; originals, Databricks, receivable balances and costs do not.
+    cache = {**jload("market-watch-cache.json", {}), "research_history": jload("research.json", [])}
+    return EXCEL_EXPORTS.sync(calls_list(), jload("collection_outcomes.json", []), DATA.t["products"],
+                              DATA.t["purchase_orders"], DATA.t["suppliers"], cache)
+
+
+@app.get("/api/excel/status")
+def excel_status():
+    try:
+        result = sync_excel_exports()
+        result["monitor"] = POST_CALL_SYNC.status()
+        return result
+    except (OSError, ValueError, RuntimeError) as error:
+        raise HTTPException(503, f"Excel reports could not update ({type(error).__name__}); last phone copies remain available")
+
+
+@app.get("/api/excel/files/{key}")
+def excel_download(key: str):
+    import hashlib
+    try:
+        path = EXCEL_EXPORTS.path(key)
+    except KeyError:
+        raise HTTPException(404, "Unknown Excel report")
+    try:
+        sync_excel_exports()
+        content = path.read_bytes()
+    except (OSError, ValueError, RuntimeError):
+        raise HTTPException(503, "Excel download unavailable; try again after checking the backend")
+    return Response(content=content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{path.name}"',
+                             "X-Excel-SHA256": hashlib.sha256(content).hexdigest(), "Cache-Control": "no-store"})
+
+
+POST_CALL_SYNC = PostCallSync(lambda: calls_list(), lambda c, **kwargs: refresh_call(c, **kwargs), sync_excel_exports)
+
+
+@app.on_event("startup")
+def start_post_call_sync():
+    if not EXCEL_SYNC_DISABLED:
+        POST_CALL_SYNC.start()
+
+
+@app.on_event("shutdown")
+def stop_post_call_sync():
+    POST_CALL_SYNC.stop()
 
 
 @app.post("/api/price-advisor/research")
@@ -885,14 +946,16 @@ STATUS_MAP = {"queued": "QUEUED", "scheduled": "QUEUED", "initiated": "RINGING",
               "canceled": "FAILED", "balance-low": "FAILED", "stopped": "FAILED"}
 
 
-def refresh_call(call):
+def refresh_call(call, force_excel=False):
     if call.get("provider") == "elevenlabs":
-        EL_COLLECTION.refresh(call, CFG)
+        EL_COLLECTION.refresh(call, CFG, force=force_excel or (call.get("status") == "COMPLETED" and call.get("excel_ready") is False))
+        mark_excel_ready(call)
         save_call(call)
         return call
     # Records without provider were created before migration and remain Bolna.
     must_verify_ledger = bool(call.get("ledger_transcript_needs_verification"))
-    if not call.get("execution_id") or (not must_verify_ledger and call["status"] in ("COMPLETED", "NO_ANSWER", "BUSY", "FAILED")):
+    must_verify_excel = force_excel or bool(call.get("excel_transcript_needs_verification"))
+    if not call.get("execution_id") or (not must_verify_ledger and not must_verify_excel and call["status"] in ("COMPLETED", "NO_ANSWER", "BUSY", "FAILED")):
         if not must_verify_ledger:
             capture_ledger_call(call)
         return call
@@ -901,6 +964,9 @@ def refresh_call(call):
                       headers={"Authorization": f"Bearer {CFG('BOLNA_API_KEY')}"}, timeout=20)
         if r.status_code == 200:
             ex = r.json()
+            if (ex.get("id") and ex["id"] != call["execution_id"]) or (ex.get("agent_id") and call.get("agent_id") and ex["agent_id"] != call["agent_id"]):
+                call["poll_error"] = "Provider returned a mismatched execution/agent; data ignored"
+                return call
             raw = (ex.get("status") or "").lower()
             call.update(raw_status=raw, status=STATUS_MAP.get(raw, call["status"]),
                         transcript=ex.get("transcript") or call.get("transcript"),
@@ -909,12 +975,24 @@ def refresh_call(call):
                         duration=ex.get("conversation_duration"), updated_at=datetime.now().isoformat(timespec="seconds"))
             if ex.get("transcript"):
                 call.pop("ledger_transcript_needs_verification", None)
+                call.pop("excel_transcript_needs_verification", None)
+                call["excel_transcript_verified"] = True
+                call["excel_transcript_source"] = "authenticated-bolna-execution"
+            mark_excel_ready(call)
             save_call(call)
     except httpx.HTTPError:
         pass
     if not call.get("ledger_transcript_needs_verification"):
         capture_ledger_call(call)
     return call
+
+
+def mark_excel_ready(call):
+    from datetime import timezone
+    call["excel_ready"] = bool(call.get("excel_transcript_verified") and (call.get("transcript_turns") or call.get("transcript"))
+                               and not call.get("excel_transcript_needs_verification"))
+    if call.get("status") == "COMPLETED" and not call["excel_ready"]:
+        call.setdefault("excel_finalization_started_at", datetime.now(timezone.utc).isoformat())
 
 
 def capture_ledger_call(call):
@@ -954,6 +1032,8 @@ async def bolna_webhook(req: Request):
                 # This legacy webhook has no provider authentication. Only a
                 # subsequent credentialed Bolna GET may supply Ledger drafts.
                 c["ledger_transcript_needs_verification"] = True
+            c["excel_transcript_verified"] = False
+            c["excel_transcript_needs_verification"] = True
             save_call(c)
     return {"ok": True}
 

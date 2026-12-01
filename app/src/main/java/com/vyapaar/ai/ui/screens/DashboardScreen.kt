@@ -73,6 +73,19 @@ fun DashboardScreen(nav: NavHostController) {
                     OutlinePill("Ask AI") { nav.goTab(R0.ADVISOR) }
                 }
                 HomeVoicePanel(voiceVm)
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    VCard(padding = 12.dp, onClick = { nav.navigate(R0.EXCEL) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBadge(Icons.Filled.TableView, V.Forest, V.LimeSoft, 34.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Excel Files", style = MaterialTheme.typography.titleSmall)
+                                Text("Collections · Supplier quotes · Market prices", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.Filled.ChevronRight, "Open Excel files", tint = V.Muted)
+                        }
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("all" to "All period", "weekly" to "Last 7 days", "daily" to "Last day").forEach { (k, l) ->
                         OutlinePill(l, selected = period == k) { period = k }

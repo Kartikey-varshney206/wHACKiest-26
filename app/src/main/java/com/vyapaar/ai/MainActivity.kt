@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
@@ -23,6 +24,7 @@ import com.vyapaar.ai.ui.components.PillBottomNav
 import com.vyapaar.ai.ui.screens.*
 import com.vyapaar.ai.ui.theme.V
 import com.vyapaar.ai.ui.theme.VyapaarTheme
+import kotlinx.coroutines.isActive
 
 class VyapaarApp : Application() {
     lateinit var container: AppContainer
@@ -66,6 +68,7 @@ object R0 {
     const val LOGIN = "login"; const val HOME = "home"; const val AGENTS = "agents"; const val ADVISOR = "advisor"
     const val CALLS = "calls"; const val PROFILE = "profile"; const val PRICE = "price"; const val GROWTH = "growth"
     const val SUPPLIERS = "suppliers"; const val COLLECTIONS = "collections"; const val LEDGER = "ledger"; const val APPROVALS = "approvals"
+    const val EXCEL = "excel"
 }
 
 private val bottomItems = listOf(
@@ -84,6 +87,18 @@ fun Root() {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val showBar = user != null && bottomItems.any { it.route == route }
+
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(user, lifecycle) {
+        if (user != null) {
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                    container.excel.sync()
+                    kotlinx.coroutines.delay(6_000)
+                }
+            }
+        }
+    }
 
     Scaffold(containerColor = V.Surface, contentWindowInsets = WindowInsets(0)) { pad ->
         Box(Modifier.fillMaxSize().padding(pad)) {
@@ -106,6 +121,7 @@ fun Root() {
                 }
                 composable(R0.LEDGER) { LedgerScreen(nav) }
                 composable(R0.APPROVALS) { ApprovalsScreen(nav) }
+                composable(R0.EXCEL) { ExcelFilesScreen(nav) }
             }
             if (showBar) {
                 PillBottomNav(bottomItems, route, onSelect = { r -> nav.goTab(r) }, modifier = Modifier.align(Alignment.BottomCenter))

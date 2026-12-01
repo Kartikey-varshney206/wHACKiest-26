@@ -168,6 +168,7 @@ data class CallRecord(
     @SerializedName("poll_error") val pollError: String? = null,
     @SerializedName("transcript_turns") val transcriptTurns: List<TranscriptTurn>? = null,
     @SerializedName("transcript_text") val transcriptText: String? = null,
+    @SerializedName("excel_ready") val excelReady: Boolean? = null,
 )
 
 data class TranscriptTurn(val role: String?, val text: String, val speaker: String? = null,
